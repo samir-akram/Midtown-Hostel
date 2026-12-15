@@ -400,6 +400,13 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(reviewId);
     }
 
+    // 21. Payment events. Written only by the server with the Admin SDK, which bypasses
+    // these rules. A client may not read or write here at all: the paid state of a booking
+    // must never be reachable from the browser.
+    match /paymentEvents/{eventId} {
+      allow read, write: if false;
+    }
+
     // 20. Owner list read by isAdmin(). Only an existing admin may write it, so the very
     // first entry has to be created in the Firebase console, which bypasses rules.
     match /config/{docId} {
