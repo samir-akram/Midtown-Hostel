@@ -117,26 +117,26 @@ export function BookingPage() {
 
           <div className="rounded-lg border border-stone-200 dark:border-[#223238] bg-stone-50 dark:bg-[#0B1215] p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">Booking Reference</p>
+              <p className="text-xs text-stone-500 dark:text-stone-400">{t.booking.refLabel}</p>
               <p className="font-mono-tabular font-semibold text-lg text-[#0F3D3E] dark:text-[#D4A84F]">
                 {confirmedBooking.bookingRef}
               </p>
             </div>
             <div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">Room</p>
+              <p className="text-xs text-stone-500 dark:text-stone-400">{t.booking.roomLabel}</p>
               <p className="font-medium text-stone-900 dark:text-stone-100">
                 {confirmedBooking.roomName}
               </p>
             </div>
             <div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">Stay Dates</p>
+              <p className="text-xs text-stone-500 dark:text-stone-400">{t.booking.stayDatesLabel}</p>
               <p className="font-mono-tabular">
                 {confirmedBooking.checkIn} → {confirmedBooking.checkOut} ({confirmedBooking.nights}{' '}
                 {t.booking.nights})
               </p>
             </div>
             <div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">Total Due at Property</p>
+              <p className="text-xs text-stone-500 dark:text-stone-400">{t.booking.totalDueLabel}</p>
               <p className="font-mono-tabular font-semibold">
                 {formatMoney(confirmedBooking.totalUsd, currency, site.egpPerUsd, locale)}
               </p>
@@ -272,7 +272,10 @@ export function BookingPage() {
                 <CustomSelect
                   value={String(bookingDraft.guestsCount)}
                   onValueChange={(val) => updateBookingDraft({ guestsCount: Number(val) })}
-                  options={[1, 2, 3, 4].map((n) => ({
+                  options={Array.from(
+                    { length: Math.max(1, Math.min(4, selectedRoom?.maxGuests ?? 4)) },
+                    (_, index) => index + 1
+                  ).map((n) => ({
                     value: String(n),
                     label: `${n} ${t.rooms.guests}`,
                   }))}
@@ -289,7 +292,17 @@ export function BookingPage() {
               </label>
               <CustomSelect
                 value={selectedRoom?.id ?? ''}
-                onValueChange={(val) => updateBookingDraft({ roomId: val })}
+                onValueChange={(val) => {
+                  // A 4-guest booking must not be offered for a room that sleeps 1.
+                  const nextRoom = rooms.find((room) => room.id === val);
+                  updateBookingDraft({
+                    roomId: val,
+                    guestsCount: Math.min(
+                      bookingDraft.guestsCount,
+                      Math.max(1, nextRoom?.maxGuests ?? 1)
+                    ),
+                  });
+                }}
                 options={rooms.map((room) => ({
                   value: room.id,
                   label: `${locale === 'ar' ? room.nameAr : room.nameEn} — ${formatMoney(
@@ -306,8 +319,10 @@ export function BookingPage() {
               {!available && (
                 <p className="text-xs text-amber-700 dark:text-amber-400 mt-2">
                   {nights <= 0
-                    ? 'Check-out date must be after check-in date.'
-                    : t.rooms.bookedDates}
+                    ? t.booking.checkoutAfterCheckin
+                    : selectedRoom?.status === 'maintenance'
+                      ? t.booking.roomMaintenance
+                      : t.booking.datesUnavailable}
                 </p>
               )}
             </div>
@@ -480,7 +495,9 @@ export function BookingPage() {
 
               <div className="text-xs text-stone-500 dark:text-stone-400 space-y-1">
                 <p>
-                  Check-in {site.checkInTime} · Check-out {site.checkOutTime} · Pay at property upon arrival.
+                  {locale === 'ar'
+                    ? `الوصول ${site.checkInTime} · المغادرة ${site.checkOutTime} · الدفع في الفندق عند الوصول.`
+                    : `Check-in ${site.checkInTime} · Check-out ${site.checkOutTime} · Pay at property upon arrival.`}
                 </p>
                 <button
                   type="button"
@@ -517,7 +534,7 @@ export function BookingPage() {
                   disabled={isSubmitting || createBooking.isPending || !available}
                 >
                   {isSubmitting || createBooking.isPending
-                    ? 'Confirming...'
+                    ? t.booking.confirming
                     : t.booking.confirmButton}
                 </Button>
               )}

@@ -13,7 +13,8 @@ const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  // Honour the port the host assigns (Render, Cloud Run and similar set PORT); 3000 local.
+  const PORT = Number(process.env.PORT) || 3000;
 
   app.set('trust proxy', 1);
   app.use(
@@ -26,6 +27,13 @@ async function startServer() {
   app.use(express.json({ limit: '256kb' }));
 
   app.use('/api', apiRateLimiter, apiRouter);
+
+  // Anything under /api that no route matched must answer as an API, never as the SPA
+  // shell: a JSON 404 is debuggable, an HTML 200 silently breaks every client that
+  // expects JSON and is what a missing endpoint looked like before.
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

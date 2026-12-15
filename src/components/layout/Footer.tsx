@@ -174,9 +174,11 @@ export function Footer() {
 
         <div className="mt-12 pt-6 border-t border-stone-200 dark:border-[#223238] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-stone-500 dark:text-stone-400">
           <p>{t.footer.copyright}</p>
-          <a href="/api/docs" target="_blank" rel="noopener noreferrer" className="hover:underline">
-            API Reference
-          </a>
+          {import.meta.env.DEV && (
+            <a href="/api/docs" target="_blank" rel="noopener noreferrer" className="hover:underline">
+              API Reference (dev)
+            </a>
+          )}
         </div>
       </div>
     </footer>

@@ -677,14 +677,16 @@ export function SettingsAdminSection() {
           >
             Sync / Seed Default Hotel Catalog
           </Button>
-          <a
-            href="/api/docs"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center px-4 py-2 rounded-lg border border-stone-300 dark:border-[#223238] text-sm font-medium hover:bg-stone-100 dark:hover:bg-[#18252A]"
-          >
-            Open Swagger / OpenAPI Docs
-          </a>
+          {import.meta.env.DEV && (
+            <a
+              href="/api/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center px-4 py-2 rounded-lg border border-stone-300 dark:border-[#223238] text-sm font-medium hover:bg-stone-100 dark:hover:bg-[#18252A]"
+            >
+              Open Swagger / OpenAPI Docs
+            </a>
+          )}
         </div>
       </div>
     </div>

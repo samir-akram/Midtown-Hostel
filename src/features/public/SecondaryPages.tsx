@@ -660,6 +660,7 @@ export function LocationContactPage() {
   const isAr = locale === 'ar';
   const { data: site = DEFAULT_SITE_CONTENT } = useSiteContent();
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [waFallback, setWaFallback] = useState<string | null>(null);
 
   const {
     register,
@@ -678,21 +679,39 @@ export function LocationContactPage() {
   });
 
   const onSubmit = async (values: ContactFormValues) => {
+    const waText = [
+      `${values.name} · ${values.email}`,
+      values.phone ? `Phone: ${values.phone}` : '',
+      values.subject,
+      '',
+      values.message,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const waFallback = `https://wa.me/${site.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(waText)}`;
     try {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(values),
       });
-      if (!res.ok) throw new Error('Failed to send message');
+      if (!res.ok) throw new Error(`Contact endpoint returned ${res.status}`);
       toast.success(
         isAr
           ? 'تم إرسال رسالتك إلى استقبال نيو ميدتاون بنجاح.'
           : 'Inquiry sent to New Midtown reception! We will reply shortly.'
       );
+      setWaFallback(null);
       reset();
     } catch {
-      toast.error('Unable to send inquiry right now. Please reach us via WhatsApp.');
+      // The site is served as a static bundle with no Express API, so this is the normal
+      // path in production. Keep what the guest typed and hand them a channel that works.
+      setWaFallback(waFallback);
+      toast.error(
+        isAr
+          ? 'تعذّر إرسال الرسالة من الموقع. أرسل نفس النص على واتساب بالزر أسفل النموذج.'
+          : 'Could not send from the site. Send the same text on WhatsApp with the button below.'
+      );
     }
   };
 
@@ -877,6 +896,24 @@ export function LocationContactPage() {
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Sending...' : isAr ? 'إرسال الرسالة' : 'Send Message'}
           </Button>
+
+          {waFallback && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40 p-3 space-y-2">
+              <p className="text-xs text-amber-900 dark:text-amber-200">
+                {isAr
+                  ? 'الرسالة لم تُرسل بعد. اضغط الزر لإرسال نفس النص على واتساب الاستقبال.'
+                  : 'Your message was not sent yet. Tap below to send the same text to reception on WhatsApp.'}
+              </p>
+              <a
+                href={waFallback}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D3E] dark:text-[#D4A84F] underline"
+              >
+                {isAr ? 'إرسال على واتساب' : 'Send on WhatsApp'}
+              </a>
+            </div>
+          )}
         </form>
       </div>
     </div>
