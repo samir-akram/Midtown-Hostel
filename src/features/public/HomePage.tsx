@@ -72,6 +72,7 @@ export function HomePage() {
               src={HOTEL_IMAGES.heroTerrace}
               alt="New Midtown Cairo sunlit terrace overlooking Downtown Cairo"
               className="h-full w-full object-cover"
+              priority
             />
           </motion.div>
           <div

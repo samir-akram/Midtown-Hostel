@@ -53,7 +53,10 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          // The property photos are 5.3 MB. Precaching them made every first visit download
+          // the whole gallery before the app could open, which is the wrong trade on a
+          // phone in Egypt. Only the shell is precached; photos are cached on demand below.
+          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

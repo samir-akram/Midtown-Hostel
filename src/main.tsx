@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/layout/ErrorBoundary.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined') {
@@ -21,4 +22,10 @@ console.error = (...args: unknown[]) => {
   }
 };
 
-createRoot(document.getElementById('root')!).render(<App />);
+// The page-level boundaries inside App cover each route; this one covers the shell itself
+// (navbar, footer, providers), so a failure there shows a way out instead of a blank page.
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>
+);

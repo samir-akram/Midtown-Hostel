@@ -382,32 +382,32 @@ export function BookingPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium mb-1">{t.booking.fullName}</label>
-                  <Input {...register('guestName')} placeholder="e.g. Nadia Mansour" />
+                  <label htmlFor="guest-name" className="block text-xs font-medium mb-1">{t.booking.fullName}</label>
+                  <Input id="guest-name" {...register('guestName')} placeholder="e.g. Nadia Mansour" />
                   {errors.guestName && (
                     <p className="text-xs text-red-600 mt-1">{errors.guestName.message}</p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">{t.booking.email}</label>
-                  <Input type="email" {...register('guestEmail')} placeholder="guest@example.com" />
+                  <label htmlFor="guest-email" className="block text-xs font-medium mb-1">{t.booking.email}</label>
+                  <Input id="guest-email" type="email" {...register('guestEmail')} placeholder="guest@example.com" />
                   {errors.guestEmail && (
                     <p className="text-xs text-red-600 mt-1">{errors.guestEmail.message}</p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">{t.booking.phone}</label>
-                  <Input {...register('guestPhone')} placeholder="+20 10..." />
+                  <label htmlFor="guest-phone" className="block text-xs font-medium mb-1">{t.booking.phone}</label>
+                  <Input id="guest-phone" {...register('guestPhone')} placeholder="+20 10..." />
                   {errors.guestPhone && (
                     <p className="text-xs text-red-600 mt-1">{errors.guestPhone.message}</p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium mb-1">{t.booking.nationality}</label>
-                  <Input {...register('nationality')} placeholder="e.g. Egypt, Germany, Spain" />
+                  <label htmlFor="guest-nationality" className="block text-xs font-medium mb-1">{t.booking.nationality}</label>
+                  <Input id="guest-nationality" {...register('nationality')} placeholder="e.g. Egypt, Germany, Spain" />
                 </div>
               </div>
 
