@@ -1,0 +1,200 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Hotel room category and unit configuration at New Midtown Cairo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9\\-]+$" },
+        "nameEn": { "type": "string", "maxLength": 140 },
+        "nameAr": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["single", "double", "twin", "triple", "quadruple"] },
+        "roomNumber": { "type": "string", "maxLength": 20 },
+        "floor": { "type": "number" },
+        "status": { "type": "string", "enum": ["available", "occupied", "maintenance", "cleaning"] },
+        "basePriceUsd": { "type": "number" },
+        "basePriceEgp": { "type": "number" },
+        "maxGuests": { "type": "number" },
+        "sizeSqm": { "type": "number" },
+        "bedConfigEn": { "type": "string", "maxLength": 120 },
+        "bedConfigAr": { "type": "string", "maxLength": 120 },
+        "viewType": { "type": "string", "enum": ["city", "balcony", "courtyard"] },
+        "hasFireplace": { "type": "boolean" },
+        "hasBalcony": { "type": "boolean" },
+        "descriptionEn": { "type": "string", "maxLength": 2000 },
+        "descriptionAr": { "type": "string", "maxLength": 2000 },
+        "amenities": { "type": "array" },
+        "images": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "slug", "nameEn", "nameAr", "category", "roomNumber", "floor",
+        "status", "basePriceUsd", "basePriceEgp", "maxGuests", "sizeSqm",
+        "bedConfigEn", "bedConfigAr", "viewType", "hasFireplace", "hasBalcony",
+        "descriptionEn", "descriptionAr", "amenities", "images", "featured", "updatedAt"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Guest room reservation containing stay dates, selected extras, and PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingRef": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomSlug": { "type": "string", "maxLength": 128 },
+        "roomName": { "type": "string", "maxLength": 140 },
+        "guestName": { "type": "string", "maxLength": 120 },
+        "guestEmail": { "type": "string", "maxLength": 180 },
+        "guestPhone": { "type": "string", "maxLength": 40 },
+        "nationality": { "type": "string", "maxLength": 80 },
+        "checkIn": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "checkOut": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "nights": { "type": "number" },
+        "guestsCount": { "type": "number" },
+        "extras": { "type": "array" },
+        "totalUsd": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "checked_in", "checked_out", "cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["pay_at_property", "authorized", "paid", "refunded"] },
+        "assignedRoomNumber": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "bookingRef", "userId", "roomId", "roomSlug", "roomName",
+        "guestName", "guestEmail", "guestPhone", "checkIn", "checkOut",
+        "nights", "guestsCount", "extras", "totalUsd", "status", "paymentStatus",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AvailabilitySlot": {
+      "title": "AvailabilitySlot",
+      "description": "Non-PII room occupancy window used by the public booking calendar.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomSlug": { "type": "string", "maxLength": 128 },
+        "checkIn": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "checkOut": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "checked_in", "blocked"] },
+        "userId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "roomId", "roomSlug", "checkIn", "checkOut", "status", "userId", "createdAt"]
+    },
+    "GuestProfile": {
+      "title": "GuestProfile",
+      "description": "Private guest CRM profile isolated from public reads.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "nationality": { "type": "string", "maxLength": 80 },
+        "vipTier": { "type": "string", "enum": ["standard", "returning", "vip"] },
+        "totalStays": { "type": "number" },
+        "totalSpentUsd": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "phone", "vipTier", "totalStays", "totalSpentUsd", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified guest review and manager response with moderation status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 100 },
+        "originCountry": { "type": "string", "maxLength": 80 },
+        "roomType": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "comment": { "type": "string", "maxLength": 1200 },
+        "stayDate": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "managerReply": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "guestName", "originCountry", "roomType", "rating", "title", "comment", "stayDate", "status", "createdAt"]
+    },
+    "StaffAdmin": {
+      "title": "StaffAdmin",
+      "description": "Authorized hotel staff and role-based access control record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 180 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "manager", "frontdesk", "housekeeping"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "active", "createdAt", "updatedAt"]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Hotel operational settings, seasonal pricing multipliers, and CMS copy.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hotelName": { "type": "string", "maxLength": 120 },
+        "addressEn": { "type": "string", "maxLength": 240 },
+        "addressAr": { "type": "string", "maxLength": 240 },
+        "phonePrimary": { "type": "string", "maxLength": 40 },
+        "phoneSecondary": { "type": "string", "maxLength": 40 },
+        "whatsappNumber": { "type": "string", "maxLength": 40 },
+        "checkInTime": { "type": "string", "maxLength": 20 },
+        "checkOutTime": { "type": "string", "maxLength": 20 },
+        "heroTitleEn": { "type": "string", "maxLength": 200 },
+        "heroTitleAr": { "type": "string", "maxLength": 200 },
+        "heroSubtitleEn": { "type": "string", "maxLength": 500 },
+        "heroSubtitleAr": { "type": "string", "maxLength": 500 },
+        "seasonalMultiplier": { "type": "number" },
+        "egpPerUsd": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Publicly browsable hotel room inventory; admin-managed writes."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Guest bookings containing PII; readable/writable only by booking owner or hotel staff admin."
+    },
+    "/availability/{slotId}": {
+      "schema": { "$ref": "#/entities/AvailabilitySlot" },
+      "description": "Publicly readable non-PII room date occupancy blocks synced atomically with bookings."
+    },
+    "/guests/{guestId}": {
+      "schema": { "$ref": "#/entities/GuestProfile" },
+      "description": "Private guest CRM records; accessible only by the guest owner or hotel staff admin."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Guest reviews; approved reviews are public, pending/rejected visible to author and admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/StaffAdmin" },
+      "description": "Hotel staff RBAC registry."
+    },
+    "/siteContent/{docId}": {
+      "schema": { "$ref": "#/entities/SiteContent" },
+      "description": "Hotel configuration, bilingual CMS copy, and pricing parameters."
+    }
+  }
+}
