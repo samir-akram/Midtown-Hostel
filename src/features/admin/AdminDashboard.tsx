@@ -118,8 +118,8 @@ export function AdminDashboard() {
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-stone-50 dark:bg-[#0B1215]">
-      {/* Sidebar */}
-      <aside className="lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-4 flex flex-col justify-between gap-6">
+      {/* Sticky Desktop Sidebar */}
+      <aside className="lg:w-64 shrink-0 lg:self-start lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto border-b lg:border-b-0 lg:border-e border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-4 flex flex-col justify-between gap-6 z-20">
         <div className="space-y-6">
           <div className="px-2 pt-1 flex items-center justify-between">
             <button
@@ -131,7 +131,7 @@ export function AdminDashboard() {
             </button>
           </div>
 
-          <nav aria-label="Operations" className="flex lg:flex-col gap-1 overflow-x-auto pb-1">
+          <nav aria-label="Operations" className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible pb-1 lg:pb-0">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = adminSection === item.id;
@@ -183,7 +183,7 @@ export function AdminDashboard() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 border-b border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 border-b border-stone-200 dark:border-[#223238] bg-white/95 dark:bg-[#121C20]/95 backdrop-blur-md px-6 flex items-center justify-between gap-4">
           <div className="text-sm text-stone-500 dark:text-stone-400 truncate">
             Operations <span className="mx-1.5">/</span>{' '}
             <span className="font-semibold text-stone-900 dark:text-stone-100">{activeLabel}</span>

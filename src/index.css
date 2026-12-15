@@ -39,8 +39,14 @@
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--primary) 35%, transparent) var(--background);
+  }
+
+  /* Fallback only for browsers that do not support ::-webkit-scrollbar (e.g. Firefox) */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--primary) 40%, transparent) transparent;
+    }
   }
 
   html[dir="rtl"] {
@@ -77,20 +83,35 @@ html[dir="rtl"] .font-display {
   text-wrap: balance;
 }
 
-/* Custom Branded Cairo Scrollbar */
+/* Uniform Custom Branded Scrollbar across outer page & all inner containers (no arrows) */
 ::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-button:single-button,
+::-webkit-scrollbar-button:start,
+::-webkit-scrollbar-button:end,
+::-webkit-scrollbar-button:decrement,
+::-webkit-scrollbar-button:increment {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--background);
+  background: transparent;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--primary) 35%, transparent);
+  background: color-mix(in srgb, var(--primary) 42%, transparent);
   border-radius: 9999px;
-  border: 2px solid var(--background);
 }
 
 ::-webkit-scrollbar-thumb:hover {

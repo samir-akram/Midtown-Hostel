@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { Calendar as CalendarIcon, Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { Calendar as CalendarIcon, Edit3, Eye, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   useAdminBookings,
@@ -9,10 +9,10 @@ import {
   useRooms,
   useSiteContent,
 } from '../../hooks/useHotelData.ts';
-import { DEFAULT_SITE_CONTENT, HOTEL_IMAGES } from '../../data/seedCatalog.ts';
+import { BOOKING_EXTRAS, DEFAULT_SITE_CONTENT, HOTEL_IMAGES } from '../../data/seedCatalog.ts';
 import { useAppStore } from '../../store/useAppStore.ts';
 import { cn, formatMoney, generateSafeId } from '../../lib/utils.ts';
-import type { BookingStatus, PaymentStatus, Room, RoomCategory, RoomStatus } from '../../domain/types.ts';
+import type { Booking, BookingStatus, PaymentStatus, Room, RoomCategory, RoomStatus } from '../../domain/types.ts';
 import { Button } from '../../components/ui/button.tsx';
 import { Input, Textarea } from '../../components/ui/input.tsx';
 import { CustomSelect } from '../../components/ui/select.tsx';
@@ -184,6 +184,95 @@ export function OverviewSection() {
                       style={{ width: `${Math.max(4, pct)}%` }}
                     />
                   </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Today's Front Desk & Housekeeping Readiness */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 space-y-4">
+          <h2 className="font-semibold text-base">Today's Front Desk Arrivals & Departures</h2>
+          {todayCheckIns.length === 0 && todayCheckOuts.length === 0 ? (
+            <p className="text-sm text-stone-500 dark:text-stone-400 py-4">
+              No scheduled arrivals or departures for {today}.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {todayCheckIns.map((b) => (
+                <div
+                  key={`in-${b.id}`}
+                  className="rounded-lg border border-stone-200 dark:border-[#223238] p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-xs font-mono-tabular text-[#0F3D3E] dark:text-[#D4A84F] font-semibold">
+                      ARRIVAL · {b.bookingRef}
+                    </p>
+                    <p className="text-sm font-medium">{b.guestName} · {b.roomName}</p>
+                  </div>
+                  {b.status !== 'checked_in' && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={async () => {
+                        await updateBooking.mutateAsync({ id: b.id, patch: { status: 'checked_in' } });
+                        toast.success(`${b.guestName} checked in`);
+                      }}
+                    >
+                      Check In
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {todayCheckOuts.map((b) => (
+                <div
+                  key={`out-${b.id}`}
+                  className="rounded-lg border border-stone-200 dark:border-[#223238] p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-xs font-mono-tabular text-amber-700 dark:text-amber-400 font-semibold">
+                      DEPARTURE · {b.bookingRef}
+                    </p>
+                    <p className="text-sm font-medium">{b.guestName} · {b.roomName}</p>
+                  </div>
+                  {b.status === 'checked_in' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        await updateBooking.mutateAsync({ id: b.id, patch: { status: 'checked_out' } });
+                        toast.success(`${b.guestName} checked out`);
+                      }}
+                    >
+                      Check Out
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-5 rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold text-base">Unit Readiness</h2>
+            <Button type="button" variant="outline" size="sm" onClick={() => setAdminSection('rooms')}>
+              Manage Units
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            {(['available', 'occupied', 'cleaning', 'maintenance'] as RoomStatus[]).map((st) => {
+              const count = rooms.filter((r) => r.status === st).length;
+              return (
+                <div
+                  key={st}
+                  className="rounded-lg border border-stone-200 dark:border-[#223238] bg-stone-50 dark:bg-[#0B1215] p-3.5"
+                >
+                  <p className="capitalize text-xs text-stone-500 dark:text-stone-400">{st}</p>
+                  <p className="font-mono-tabular text-xl font-semibold mt-0.5">{count}</p>
                 </div>
               );
             })}
@@ -490,6 +579,7 @@ export function BookingsAdminSection() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+  const [inspectBooking, setInspectBooking] = useState<Booking | null>(null);
 
   const filtered = bookings.filter((b) => {
     if (statusFilter !== 'all' && b.status !== statusFilter) return false;
@@ -607,6 +697,7 @@ export function BookingsAdminSection() {
                     <TableHead>Status</TableHead>
                     <TableHead>Payment</TableHead>
                     <TableHead className="text-right">Total</TableHead>
+                    <TableHead className="text-right">Folio</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -689,6 +780,17 @@ export function BookingsAdminSection() {
                       <TableCell className="text-right font-mono-tabular font-semibold">
                         ${b.totalUsd}
                       </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setInspectBooking(b)}
+                          aria-label={`Inspect booking ${b.bookingRef}`}
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -697,6 +799,71 @@ export function BookingsAdminSection() {
           </div>
         </>
       )}
+
+      <Dialog open={Boolean(inspectBooking)} onOpenChange={() => setInspectBooking(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Booking Folio · {inspectBooking?.bookingRef}</DialogTitle>
+          </DialogHeader>
+          {inspectBooking && (
+            <div className="space-y-4 text-sm">
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-stone-200 dark:border-[#223238] bg-stone-50 dark:bg-[#0B1215] p-4">
+                <div>
+                  <p className="text-xs text-stone-500">Guest</p>
+                  <p className="font-medium">{inspectBooking.guestName}</p>
+                  <p className="text-xs text-stone-500">{inspectBooking.guestEmail}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-stone-500">Phone / Nationality</p>
+                  <p className="font-mono-tabular text-xs">{inspectBooking.guestPhone}</p>
+                  <p className="text-xs text-stone-500">{inspectBooking.nationality || '—'}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-stone-500">Stay</p>
+                  <p className="font-mono-tabular text-xs">
+                    {inspectBooking.checkIn} → {inspectBooking.checkOut} ({inspectBooking.nights} nights)
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-stone-500">Total / Payment</p>
+                  <p className="font-mono-tabular font-semibold">
+                    ${inspectBooking.totalUsd} · {inspectBooking.paymentStatus.replace('_', ' ')}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-medium text-stone-500">Room</p>
+                <p className="font-medium">
+                  {inspectBooking.roomName}
+                  {inspectBooking.assignedRoomNumber
+                    ? ` (Unit ${inspectBooking.assignedRoomNumber})`
+                    : ''}
+                </p>
+              </div>
+
+              {inspectBooking.extras.length > 0 && (
+                <div>
+                  <p className="text-xs font-medium text-stone-500 mb-1">Requested Extras</p>
+                  <ul className="text-xs space-y-1 text-stone-600 dark:text-stone-300">
+                    {inspectBooking.extras.map((exId) => {
+                      const extra = BOOKING_EXTRAS.find((e) => e.id === exId);
+                      return <li key={exId}>· {extra ? extra.nameEn : exId}</li>;
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              <div>
+                <p className="text-xs font-medium text-stone-500">Guest Arrival Notes</p>
+                <p className="text-xs text-stone-600 dark:text-stone-300">
+                  {inspectBooking.notes || 'No special notes provided.'}
+                </p>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

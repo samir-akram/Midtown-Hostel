@@ -3,6 +3,8 @@ import {
   ArrowRight,
   BedDouble,
   Coffee,
+  Compass,
+  HelpCircle,
   MessageCircle,
   ShieldCheck,
   Star,
@@ -20,6 +22,7 @@ import { Button } from '../../components/ui/button.tsx';
 import { CustomSelect } from '../../components/ui/select.tsx';
 import { DatePicker } from '../../components/ui/date-picker.tsx';
 import { AnimatedRoomCard } from '../../components/ui/room-card-motion.tsx';
+import { EDITORIAL_EASE, EditorialCard, EditorialReveal } from '../../components/ui/editorial-motion.tsx';
 import { SafeImage } from '../../components/layout/SafeImage.tsx';
 import { DowntownCairoMap } from './DowntownCairoMap.tsx';
 
@@ -58,40 +61,60 @@ export function HomePage() {
     <div className="space-y-20 pb-8">
       {/* 1. Editorial Hero */}
       <section className="relative overflow-hidden border-b border-stone-200 dark:border-[#223238]">
-        <div className="relative min-h-[540px] lg:min-h-[620px] flex items-end">
-          <SafeImage
-            src={HOTEL_IMAGES.heroTerrace}
-            alt="New Midtown Cairo sunlit terrace overlooking Downtown Cairo"
-            className="absolute inset-0 h-full w-full object-cover"
-          />
+        <div className="relative min-h-[540px] lg:min-h-[620px] flex items-end overflow-hidden">
+          <motion.div
+            initial={{ scale: 1.05 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 1.15, ease: EDITORIAL_EASE }}
+            className="absolute inset-0 will-change-transform"
+          >
+            <SafeImage
+              src={HOTEL_IMAGES.heroTerrace}
+              alt="New Midtown Cairo sunlit terrace overlooking Downtown Cairo"
+              className="h-full w-full object-cover"
+            />
+          </motion.div>
           <div
             className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/25"
             aria-hidden="true"
           />
 
           <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35 }}
-              className="max-w-3xl space-y-5 text-white"
-            >
-              <p className="text-xs sm:text-sm font-medium text-[#E5C17B] tracking-wide">
+            <div className="max-w-3xl space-y-5 text-white">
+              <motion.p
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.05, ease: EDITORIAL_EASE }}
+                className="text-xs sm:text-sm font-medium text-[#E5C17B] tracking-wide"
+              >
                 {locale === 'ar' ? site.addressAr : site.addressEn}
-              </p>
+              </motion.p>
 
-              <h1
+              <motion.h1
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.52, delay: 0.12, ease: EDITORIAL_EASE }}
                 className="font-display font-semibold tracking-tight text-balance leading-[1.08]"
                 style={{ fontSize: 'clamp(2.25rem, 4.3vw, 3.85rem)' }}
               >
                 {locale === 'ar' ? site.heroTitleAr : site.heroTitleEn}
-              </h1>
+              </motion.h1>
 
-              <p className="text-sm sm:text-base text-stone-200 max-w-2xl leading-relaxed">
+              <motion.p
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.48, delay: 0.2, ease: EDITORIAL_EASE }}
+                className="text-sm sm:text-base text-stone-200 max-w-2xl leading-relaxed"
+              >
                 {locale === 'ar' ? site.heroSubtitleAr : site.heroSubtitleEn}
-              </p>
+              </motion.p>
 
-              <div className="flex flex-wrap items-center gap-4 pt-2">
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.28, ease: EDITORIAL_EASE }}
+                className="flex flex-wrap items-center gap-4 pt-2"
+              >
                 <Button
                   type="button"
                   size="lg"
@@ -110,12 +133,17 @@ export function HomePage() {
                   <MessageCircle className="h-4 w-4" />
                   <span>{t.hero.ctaSecondary}</span>
                 </a>
-              </div>
+              </motion.div>
 
-              <p className="text-xs text-stone-300 pt-1">
+              <motion.p
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.45, delay: 0.36 }}
+                className="text-xs text-stone-300 pt-1"
+              >
                 {t.hero.ratingLine} <span className="mx-1.5" aria-hidden="true">·</span> {t.hero.checkTimes}
-              </p>
-            </motion.div>
+              </motion.p>
+            </div>
           </div>
         </div>
 
@@ -173,19 +201,21 @@ export function HomePage() {
 
       {/* 2. Featured Rooms */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-100 text-balance">
-              {t.sections.featuredTitle}
-            </h2>
-            <p className="text-sm sm:text-base text-stone-600 dark:text-stone-400">
-              {t.sections.featuredSub}
-            </p>
+        <EditorialReveal>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <h2 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-100 text-balance">
+                {t.sections.featuredTitle}
+              </h2>
+              <p className="text-sm sm:text-base text-stone-600 dark:text-stone-400">
+                {t.sections.featuredSub}
+              </p>
+            </div>
+            <Button type="button" variant="outline" onClick={() => navigate('rooms')}>
+              {t.sections.viewAllRooms}
+            </Button>
           </div>
-          <Button type="button" variant="outline" onClick={() => navigate('rooms')}>
-            {t.sections.viewAllRooms}
-          </Button>
-        </div>
+        </EditorialReveal>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {featuredRooms.map((room, index) => {
@@ -269,12 +299,12 @@ export function HomePage() {
 
       {/* 3. Hospitality & Terrace Breakfast Split */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
-          <div className="lg:col-span-6 rounded-xl overflow-hidden border border-stone-200 dark:border-[#223238] min-h-[340px]">
+        <EditorialReveal className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+          <div className="lg:col-span-6 group rounded-xl overflow-hidden border border-stone-200 dark:border-[#223238] min-h-[340px]">
             <SafeImage
               src={HOTEL_IMAGES.cairoBreakfast}
               alt="Fresh Egyptian breakfast on the New Midtown terrace"
-              className="h-full w-full lg:h-full object-cover"
+              className="h-full w-full lg:h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
             />
           </div>
 
@@ -336,35 +366,45 @@ export function HomePage() {
               </div>
             </div>
 
-            <div>
+            <div className="flex flex-wrap gap-3">
               <Button type="button" variant="outline" onClick={() => navigate('amenities')}>
                 {locale === 'ar' ? 'عرض جميع المرافق والخدمات' : 'Explore All Amenities'}
               </Button>
+              <Button type="button" variant="ghost" onClick={() => navigate('about')}>
+                {locale === 'ar' ? 'قصتنا وفريق العمل' : 'Meet Mahmoud & Our Story'}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => navigate('help')}>
+                <HelpCircle className="h-4 w-4" />
+                <span>{locale === 'ar' ? 'الأسئلة الشائعة' : 'Guest Help & FAQ'}</span>
+              </Button>
             </div>
           </div>
-        </div>
+        </EditorialReveal>
       </section>
 
       {/* 4. Guest Impressions (Claim-to-Proof Adjacency) */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-2">
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-100 text-balance">
-              {t.sections.reviewsTitle}
-            </h2>
-            <p className="text-sm sm:text-base text-stone-600 dark:text-stone-400">
-              {t.sections.reviewsSub}
-            </p>
+        <EditorialReveal>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-2">
+              <h2 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-100 text-balance">
+                {t.sections.reviewsTitle}
+              </h2>
+              <p className="text-sm sm:text-base text-stone-600 dark:text-stone-400">
+                {t.sections.reviewsSub}
+              </p>
+            </div>
+            <Button type="button" variant="outline" onClick={() => navigate('reviews')}>
+              {t.sections.writeReview}
+            </Button>
           </div>
-          <Button type="button" variant="outline" onClick={() => navigate('reviews')}>
-            {t.sections.writeReview}
-          </Button>
-        </div>
+        </EditorialReveal>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {reviews.slice(0, 3).map((review) => (
-            <article
+          {reviews.slice(0, 3).map((review, index) => (
+            <EditorialCard
               key={review.id}
+              index={index}
               className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 flex flex-col justify-between gap-5"
             >
               <div className="space-y-3">
@@ -391,29 +431,39 @@ export function HomePage() {
                 </p>
                 <p className="mt-0.5">{review.roomType}</p>
               </div>
-            </article>
+            </EditorialCard>
           ))}
         </div>
       </section>
 
       {/* 5. Location & Landmarks */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-100 text-balance">
-              {t.sections.locationTitle}
-            </h2>
-            <p className="text-sm sm:text-base text-stone-600 dark:text-stone-400">
-              {t.sections.locationSub}
-            </p>
+        <EditorialReveal>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <h2 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-100 text-balance">
+                {t.sections.locationTitle}
+              </h2>
+              <p className="text-sm sm:text-base text-stone-600 dark:text-stone-400">
+                {t.sections.locationSub}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button type="button" variant="outline" onClick={() => navigate('cairo-guide')}>
+                <Compass className="h-4 w-4" />
+                <span>{locale === 'ar' ? 'دليل وسط القاهرة والجولات' : 'Cairo Neighborhood Guide'}</span>
+              </Button>
+              <Button type="button" variant="outline" onClick={() => navigate('location')}>
+                <Sun className="h-4 w-4" />
+                <span>{locale === 'ar' ? 'الاتجاهات والتواصل' : 'Directions & Contact'}</span>
+              </Button>
+            </div>
           </div>
-          <Button type="button" variant="outline" onClick={() => navigate('location')}>
-            <Sun className="h-4 w-4" />
-            <span>{locale === 'ar' ? 'الاتجاهات والتواصل' : 'Directions & Contact'}</span>
-          </Button>
-        </div>
+        </EditorialReveal>
 
-        <DowntownCairoMap />
+        <EditorialReveal delay={0.08}>
+          <DowntownCairoMap />
+        </EditorialReveal>
       </section>
     </div>
   );

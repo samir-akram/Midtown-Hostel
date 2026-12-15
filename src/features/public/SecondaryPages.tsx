@@ -1,19 +1,25 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Car,
+  Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Coffee,
   Compass,
+  Copy,
   Mail,
   MapPin,
   MessageCircle,
   Phone,
+  Plane,
   Shield,
   Shirt,
   Star,
   Sun,
+  TrainFront,
   Utensils,
   Wifi,
 } from 'lucide-react';
@@ -36,23 +42,29 @@ import {
 import { Button } from '../../components/ui/button.tsx';
 import { Input, Textarea } from '../../components/ui/input.tsx';
 import { CustomSelect } from '../../components/ui/select.tsx';
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/switch.tsx';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog.tsx';
+import { EditorialCard, EditorialReveal } from '../../components/ui/editorial-motion.tsx';
 import { SafeImage } from '../../components/layout/SafeImage.tsx';
 import { DowntownCairoMap } from './DowntownCairoMap.tsx';
 
 export function AmenitiesPage() {
   const { locale, navigate } = useAppStore();
+  const isAr = locale === 'ar';
+  const [group, setGroup] = useState<'all' | 'dining' | 'comfort' | 'concierge'>('all');
 
   const amenities = [
     {
       icon: Coffee,
+      group: 'dining' as const,
       titleEn: 'Complimentary Egyptian Breakfast',
       titleAr: 'إفطار مصري مجاني يومياً',
-      descEn: 'Fresh baladi bread, warm falafel, eggs, seasonal Egyptian mango, cheeses, and mint tea served daily.',
-      descAr: 'خبز بلدي طازج، فلافل، بيض، مانجو موسمية، أجبان، وشاي بالنعناع يقدم يومياً.',
+      descEn: 'Fresh baladi bread, warm falafel, eggs, seasonal Egyptian mango, cheeses, and mint tea served daily 07:30–10:30.',
+      descAr: 'خبز بلدي طازج، فلافل، بيض، مانجو موسمية، أجبان، وشاي بالنعناع يقدم يومياً من 07:30 حتى 10:30.',
     },
     {
       icon: Sun,
+      group: 'dining' as const,
       titleEn: 'Sunlit Terrace & Restaurant Lounge',
       titleAr: 'تراس مشمس ومطعم',
       descEn: 'Relax above Gawad Housny Street with evening tea, dinner service, and views over Belle Époque Cairo.',
@@ -60,6 +72,7 @@ export function AmenitiesPage() {
     },
     {
       icon: Wifi,
+      group: 'comfort' as const,
       titleEn: 'High-Speed Fiber WiFi',
       titleAr: 'واي فاي سريع مجاني',
       descEn: 'Reliable coverage across all 4th-floor rooms and common terrace areas for remote calls and streaming.',
@@ -67,20 +80,23 @@ export function AmenitiesPage() {
     },
     {
       icon: Clock,
-      titleEn: '24-Hour Front Desk & Room Service',
-      titleAr: 'استقبال وخدمة غرف 24 ساعة',
-      descEn: 'Late-night airport arrivals welcomed warmly anytime with luggage storage before check-in or after check-out.',
-      descAr: 'نرحب بوصول الرحلات المتأخرة في أي وقت مع حفظ الأمتعة مجاناً.',
+      group: 'concierge' as const,
+      titleEn: '24-Hour Front Desk & Luggage Storage',
+      titleAr: 'استقبال 24 ساعة وحفظ الأمتعة',
+      descEn: 'Late-night airport arrivals welcomed warmly anytime with free luggage storage before check-in or after check-out.',
+      descAr: 'نرحب بوصول الرحلات المتأخرة في أي وقت مع حفظ الأمتعة مجاناً قبل الدخول وبعد المغادرة.',
     },
     {
       icon: Car,
-      titleEn: 'Cairo Airport Transfers',
+      group: 'concierge' as const,
+      titleEn: 'Cairo Airport Transfers (CAI)',
       titleAr: 'توصيل من وإلى مطار القاهرة',
-      descEn: 'Pre-arranged private air-conditioned sedan pickups directly from Cairo International Airport (CAI).',
+      descEn: 'Pre-arranged private air-conditioned sedan pickups directly from Cairo International Airport (CAI) arrivals.',
       descAr: 'سيارات خاصة مكيفة لاستقبالكم من مطار القاهرة الدولي مباشرة إلى الفندق.',
     },
     {
       icon: Compass,
+      group: 'concierge' as const,
       titleEn: 'Private Tours & Desert Excursions',
       titleAr: 'جولات سياحية منظمة',
       descEn: 'Fair-priced Giza Pyramids, Saqqara, Islamic Cairo, and Nile cruise itineraries coordinated by Manager Mahmoud.',
@@ -88,160 +104,305 @@ export function AmenitiesPage() {
     },
     {
       icon: Shield,
-      titleEn: 'In-Room Safety Deposit Boxes & AC',
-      titleAr: 'خزائن أمان وتكييف مستقل',
+      group: 'comfort' as const,
+      titleEn: 'In-Room Safety Boxes, AC & Soundproofing',
+      titleAr: 'خزائن أمان وتكييف وعزل صوتي',
       descEn: 'Every room features private air conditioning, acoustic window glazing, private bathroom, and secure valuables box.',
       descAr: 'كل غرفة مجهزة بتكييف مستقل وعزل صوتي وحمام خاص وخزنة شخصية.',
     },
     {
       icon: Shirt,
-      titleEn: 'Daily Housekeeping & Laundry Service',
+      group: 'comfort' as const,
+      titleEn: 'Daily Housekeeping & Same-Day Laundry',
       titleAr: 'تنظيف يومي وخدمة غسيل الملابس',
-      descEn: 'Same-day laundry and pressing service plus spotless daily room refresh.',
-      descAr: 'خدمة غسيل وكي الملابس في نفس اليوم مع عناية يومية بنظافة الغرف.',
+      descEn: 'Same-day laundry and pressing service plus spotless daily room refresh with crisp cotton linens.',
+      descAr: 'خدمة غسيل وكي الملابس في نفس اليوم مع عناية يومية بنظافة الغرف والأغطية القطنية.',
     },
   ];
 
+  const filtered = amenities.filter((a) => group === 'all' || a.group === group);
+
+  const breakfastItems = isAr
+    ? [
+        'خبز بلدي دافئ من مخبز الحي',
+        'طعمية (فلافل) مقرمشة وفول بالكمون وزيت الزيتون',
+        'بيض طازج حسب اختيارك + جبنة قريش ورومي',
+        'مانجو موسمية أو فواكه طازجة ومربى وعسل',
+        'شاي بالنعناع الطازج وقهوة تركية أو أمريكانو',
+      ]
+    : [
+        'Warm neighborhood baladi bread & flaky feteer',
+        'Freshly fried taameya (falafel) & slow-simmered ful medames',
+        'Eggs cooked to order, white feta & aged Egyptian cheeses',
+        'Seasonal Cairo mango or citrus, local honey & jams',
+        'Fresh mint tea, hibiscus infusion, and Turkish or filter coffee',
+      ];
+
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      <div className="max-w-3xl space-y-3">
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold text-balance">
-          {locale === 'ar' ? 'المرافق والضيافة' : 'Amenities & Hospitality'}
-        </h1>
-        <p className="text-base text-stone-600 dark:text-stone-400">
-          {locale === 'ar'
-            ? 'كل ما تحتاجه لإقامة هادئة ومريحة في قلب وسط البلد.'
-            : 'Everything designed for an effortless, comfortable stay in Downtown Cairo.'}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="max-w-3xl space-y-3">
+          <h1 className="font-display text-4xl sm:text-5xl font-semibold text-balance">
+            {isAr ? 'المرافق والضيافة' : 'Amenities & Hospitality'}
+          </h1>
+          <p className="text-base text-stone-600 dark:text-stone-400">
+            {isAr
+              ? 'كل ما تحتاجه لإقامة هادئة ومريحة في قلب وسط البلد.'
+              : 'Everything designed for an effortless, comfortable stay in Downtown Cairo.'}
+          </p>
+        </div>
+
+        <Tabs value={group} onValueChange={(v) => setGroup(v as typeof group)}>
+          <TabsList>
+            <TabsTrigger value="all">{isAr ? 'الكل' : 'All'}</TabsTrigger>
+            <TabsTrigger value="dining">{isAr ? 'الإفطار والتراس' : 'Dining & Terrace'}</TabsTrigger>
+            <TabsTrigger value="comfort">{isAr ? 'راحة الغرف' : 'Room Comfort'}</TabsTrigger>
+            <TabsTrigger value="concierge">{isAr ? 'الاستقبال والجولات' : 'Concierge'}</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {amenities.map((item) => {
+        {filtered.map((item, idx) => {
           const Icon = item.icon;
           return (
-            <div
+            <EditorialCard
               key={item.titleEn}
+              index={idx}
               className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 space-y-3"
             >
               <Icon className="h-5 w-5 text-[#0F3D3E] dark:text-[#D4A84F]" />
               <h2 className="font-semibold text-base text-stone-900 dark:text-stone-100">
-                {locale === 'ar' ? item.titleAr : item.titleEn}
+                {isAr ? item.titleAr : item.titleEn}
               </h2>
               <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-                {locale === 'ar' ? item.descAr : item.descEn}
+                {isAr ? item.descAr : item.descEn}
               </p>
-            </div>
+            </EditorialCard>
           );
         })}
       </div>
 
-      <div className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#0F3D3E] dark:text-[#D4A84F]">
-            <Utensils className="h-4 w-4" />
-            <span>{locale === 'ar' ? 'الإفطار مشمول في جميع الحجوزات المباشرة' : 'Breakfast Included on All Direct Bookings'}</span>
-          </div>
-          <p className="text-sm text-stone-600 dark:text-stone-400">
-            {locale === 'ar'
-              ? 'احجز مباشرة لضمان أفضل سعر وإفطار مصري طازج كل صباح.'
-              : 'Reserve directly on our website for guaranteed best rates and daily Cairo breakfast.'}
-          </p>
+      {/* Morning Terrace Breakfast Showcase */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] overflow-hidden">
+        <div className="lg:col-span-5 min-h-[260px]">
+          <SafeImage
+            src={HOTEL_IMAGES.cairoBreakfast}
+            alt="Complimentary Egyptian breakfast spread on the terrace"
+            className="h-full w-full object-cover"
+          />
         </div>
-        <Button type="button" onClick={() => navigate('book')}>
-          {locale === 'ar' ? 'احجز إقامتك الآن' : 'Book Your Stay'}
-        </Button>
+        <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#0F3D3E] dark:text-[#D4A84F]">
+              <Utensils className="h-4 w-4" />
+              <span>
+                {isAr ? 'يُقدّم يومياً 07:30 – 10:30 · مجاناً مع كل غرفة' : 'Served Daily 07:30 – 10:30 · Included with Every Stay'}
+              </span>
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-stone-100">
+              {isAr ? 'قائمة الإفطار المصري الصباحي' : 'On the Morning Terrace Table'}
+            </h2>
+            <ul className="space-y-2 text-sm text-stone-600 dark:text-stone-300 pt-1">
+              {breakfastItems.map((dish) => (
+                <li key={dish} className="flex items-start gap-2">
+                  <Check className="h-4 w-4 mt-0.5 text-[#0F3D3E] dark:text-[#D4A84F] shrink-0" />
+                  <span>{dish}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <Button type="button" onClick={() => navigate('book')}>
+              {isAr ? 'احجز إقامتك الآن' : 'Book Your Stay'}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => navigate('cairo-guide')}>
+              {isAr ? 'استكشف الجولات والتوصيل' : 'Explore Transfers & Tours'}
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
 export function GalleryPage() {
-  const { locale } = useAppStore();
-  const [activePhoto, setActivePhoto] = useState<{ src: string; title: string } | null>(null);
+  const { locale, navigate } = useAppStore();
+  const isAr = locale === 'ar';
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'Terrace' | 'Rooms' | 'Suites' | 'Dining'>('all');
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   const photos = [
     {
       src: HOTEL_IMAGES.heroTerrace,
-      title: locale === 'ar' ? 'التراس المطل على وسط البلد وقت الغروب' : 'Golden Hour Downtown Cairo Terrace',
-      category: 'Terrace',
+      title: isAr ? 'التراس المطل على وسط البلد وقت الغروب' : 'Golden Hour Downtown Cairo Terrace',
+      category: 'Terrace' as const,
+      categoryLabel: isAr ? 'التراس' : 'Terrace',
     },
     {
       src: HOTEL_IMAGES.deluxeFireplace,
-      title: locale === 'ar' ? 'الغرفة الفردية الديلوكس مع مدفأة وشرفة' : 'Deluxe Single Room with Fireplace & Balcony',
-      category: 'Rooms',
+      title: isAr ? 'الغرفة الفردية الديلوكس مع مدفأة وشرفة' : 'Deluxe Single Room with Fireplace & Balcony',
+      category: 'Rooms' as const,
+      categoryLabel: isAr ? 'الغرف' : 'Rooms',
     },
     {
       src: HOTEL_IMAGES.deluxeDoubleBalcony,
-      title: locale === 'ar' ? 'الغرفة المزدوجة الديلوكس بشرفة خاصة' : 'Deluxe Double Room with Balcony',
-      category: 'Rooms',
+      title: isAr ? 'الغرفة المزدوجة الديلوكس بشرفة خاصة' : 'Deluxe Double Room with Balcony',
+      category: 'Rooms' as const,
+      categoryLabel: isAr ? 'الغرف' : 'Rooms',
     },
     {
       src: HOTEL_IMAGES.twinCityView,
-      title: locale === 'ar' ? 'غرفة توأم بإطلالة على وسط القاهرة' : 'Twin Room with City View',
-      category: 'Rooms',
+      title: isAr ? 'غرفة توأم بإطلالة على وسط القاهرة' : 'Twin Room with City View',
+      category: 'Rooms' as const,
+      categoryLabel: isAr ? 'الغرف' : 'Rooms',
     },
     {
       src: HOTEL_IMAGES.luxuryQuadruple,
-      title: locale === 'ar' ? 'الجناح الرباعي الفاخر' : 'Luxury Quadruple Suite',
-      category: 'Suites',
+      title: isAr ? 'الجناح الرباعي الفاخر' : 'Luxury Quadruple Suite',
+      category: 'Suites' as const,
+      categoryLabel: isAr ? 'الأجنحة' : 'Suites',
     },
     {
       src: HOTEL_IMAGES.cairoBreakfast,
-      title: locale === 'ar' ? 'الإفطار المصري الطازج على التراس' : 'Morning Egyptian Breakfast Spread',
-      category: 'Dining',
+      title: isAr ? 'الإفطار المصري الطازج على التراس' : 'Morning Egyptian Breakfast Spread',
+      category: 'Dining' as const,
+      categoryLabel: isAr ? 'المطعم' : 'Dining',
     },
   ];
 
+  const visiblePhotos = photos.filter((p) => categoryFilter === 'all' || p.category === categoryFilter);
+  const activePhoto = activeIndex !== null ? visiblePhotos[activeIndex] ?? null : null;
+
+  useEffect(() => {
+    if (activeIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') {
+        setActiveIndex((prev) => (prev === null ? null : (prev + 1) % visiblePhotos.length));
+      } else if (e.key === 'ArrowLeft') {
+        setActiveIndex((prev) =>
+          prev === null ? null : (prev - 1 + visiblePhotos.length) % visiblePhotos.length
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeIndex, visiblePhotos.length]);
+
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 space-y-10">
-      <div className="max-w-2xl space-y-2">
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold">
-          {locale === 'ar' ? 'معرض الصور' : 'Photo Gallery'}
-        </h1>
-        <p className="text-base text-stone-600 dark:text-stone-400">
-          {locale === 'ar'
-            ? 'نظرة على غرفنا التراثية وإطلالات وسط البلد وتراس الإفطار.'
-            : 'Inside our 4th-floor Belle Époque rooms, private balconies, and Cairo breakfast terrace.'}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="max-w-2xl space-y-2">
+          <h1 className="font-display text-4xl sm:text-5xl font-semibold">
+            {isAr ? 'معرض الصور' : 'Photo Gallery'}
+          </h1>
+          <p className="text-base text-stone-600 dark:text-stone-400">
+            {isAr
+              ? 'نظرة على غرفنا التراثية وإطلالات وسط البلد وتراس الإفطار.'
+              : 'Inside our 4th-floor Belle Époque rooms, private balconies, and Cairo breakfast terrace.'}
+          </p>
+        </div>
+
+        <Tabs
+          value={categoryFilter}
+          onValueChange={(val) => {
+            setActiveIndex(null);
+            setCategoryFilter(val as typeof categoryFilter);
+          }}
+        >
+          <TabsList>
+            <TabsTrigger value="all">{isAr ? 'الكل' : 'All'}</TabsTrigger>
+            <TabsTrigger value="Rooms">{isAr ? 'الغرف' : 'Rooms'}</TabsTrigger>
+            <TabsTrigger value="Suites">{isAr ? 'الأجنحة' : 'Suites'}</TabsTrigger>
+            <TabsTrigger value="Terrace">{isAr ? 'التراس' : 'Terrace'}</TabsTrigger>
+            <TabsTrigger value="Dining">{isAr ? 'الإفطار' : 'Dining'}</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {photos.map((photo) => (
-          <button
+        {visiblePhotos.map((photo, idx) => (
+          <EditorialCard
             key={photo.src}
-            type="button"
-            onClick={() => setActivePhoto(photo)}
-            className="group text-start rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] overflow-hidden cursor-pointer"
+            index={idx}
+            className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] overflow-hidden"
           >
-            <div className="aspect-[4/3] overflow-hidden">
-              <SafeImage
-                src={photo.src}
-                alt={photo.title}
-                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-              />
-            </div>
-            <div className="p-4 flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-stone-900 dark:text-stone-100">
-                {photo.title}
-              </span>
-              <span className="text-xs text-stone-500 dark:text-stone-400">{photo.category}</span>
-            </div>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveIndex(idx)}
+              className="w-full group text-start cursor-pointer"
+            >
+              <div className="aspect-[4/3] overflow-hidden">
+                <SafeImage
+                  src={photo.src}
+                  alt={photo.title}
+                  className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                />
+              </div>
+              <div className="p-4 flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-stone-900 dark:text-stone-100">
+                  {photo.title}
+                </span>
+                <span className="text-xs text-stone-500 dark:text-stone-400">{photo.categoryLabel}</span>
+              </div>
+            </button>
+          </EditorialCard>
         ))}
       </div>
 
-      <Dialog open={Boolean(activePhoto)} onOpenChange={() => setActivePhoto(null)}>
+      <div className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <p className="text-sm text-stone-600 dark:text-stone-300">
+          {isAr
+            ? 'هل ترغب في حجز إحدى الغرف ذات الشرفة الخاصة أو المدفأة؟'
+            : 'Ready to book one of our balcony or fireplace rooms in Downtown Cairo?'}
+        </p>
+        <Button type="button" onClick={() => navigate('rooms')}>
+          {isAr ? 'تصفح الغرف المتاحة' : 'Browse Rooms & Rates'}
+        </Button>
+      </div>
+
+      <Dialog open={activePhoto !== null} onOpenChange={() => setActiveIndex(null)}>
         <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle>{activePhoto?.title}</DialogTitle>
           </DialogHeader>
-          {activePhoto && (
-            <div className="rounded-lg overflow-hidden">
-              <SafeImage
-                src={activePhoto.src}
-                alt={activePhoto.title}
-                className="w-full max-h-[70vh] object-cover"
-              />
+          {activePhoto && activeIndex !== null && (
+            <div className="space-y-3">
+              <div className="rounded-lg overflow-hidden">
+                <SafeImage
+                  src={activePhoto.src}
+                  alt={activePhoto.title}
+                  className="w-full max-h-[70vh] object-cover"
+                />
+              </div>
+              {visiblePhotos.length > 1 && (
+                <div className="flex items-center justify-between">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setActiveIndex((activeIndex - 1 + visiblePhotos.length) % visiblePhotos.length)
+                    }
+                  >
+                    <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
+                    <span>{isAr ? 'السابق' : 'Previous'}</span>
+                  </Button>
+                  <span className="text-xs font-mono-tabular text-stone-500">
+                    {activeIndex + 1} / {visiblePhotos.length}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setActiveIndex((activeIndex + 1) % visiblePhotos.length)}
+                  >
+                    <span>{isAr ? 'التالي' : 'Next'}</span>
+                    <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
@@ -252,10 +413,12 @@ export function GalleryPage() {
 
 export function ReviewsPage() {
   const { locale } = useAppStore();
+  const isAr = locale === 'ar';
   const { user, signIn } = useAuth();
   const { data: reviews = [] } = useApprovedReviews();
   const { data: rooms = [] } = useRooms();
   const submitReview = useSubmitReview();
+  const [ratingFilter, setRatingFilter] = useState<'all' | '5'>('all');
 
   const {
     register,
@@ -275,6 +438,10 @@ export function ReviewsPage() {
     },
   });
 
+  const filteredReviews = reviews.filter((rev) =>
+    ratingFilter === '5' ? rev.rating >= 4.9 : true
+  );
+
   const onSubmit = async (values: ReviewFormValues) => {
     if (!user) return;
     try {
@@ -287,7 +454,11 @@ export function ReviewsPage() {
         title: values.title,
         comment: values.comment,
       });
-      toast.success('Thank you! Your review has been submitted for moderation.');
+      toast.success(
+        isAr
+          ? 'شكراً لك! تم استلام تقييمك وسينشر بعد المراجعة.'
+          : 'Thank you! Your review has been submitted for moderation.'
+      );
       reset();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to submit review');
@@ -296,22 +467,57 @@ export function ReviewsPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      <div className="max-w-2xl space-y-2">
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold">
-          {locale === 'ar' ? 'آراء وانطباعات الضيوف' : 'Guest Reviews & Impressions'}
-        </h1>
-        <p className="text-base text-stone-600 dark:text-stone-400">
-          {locale === 'ar'
-            ? 'تقييم 8.8 / 10 بفضل نظافة الغرف وضيافة المدير محمود وفريق العمل.'
-            : 'Rated 8.8 / 10 across major platforms for central location, cleanliness, and warm staff led by Mahmoud.'}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="max-w-2xl space-y-2">
+          <h1 className="font-display text-4xl sm:text-5xl font-semibold">
+            {isAr ? 'آراء وانطباعات الضيوف' : 'Guest Reviews & Impressions'}
+          </h1>
+          <p className="text-base text-stone-600 dark:text-stone-400">
+            {isAr
+              ? 'تقييم 8.8 / 10 بفضل نظافة الغرف وضيافة المدير محمود وفريق العمل.'
+              : 'Rated 8.8 / 10 across major platforms for central location, cleanliness, and warm staff led by Mahmoud.'}
+          </p>
+        </div>
+
+        <Tabs value={ratingFilter} onValueChange={(v) => setRatingFilter(v as 'all' | '5')}>
+          <TabsList>
+            <TabsTrigger value="all">
+              {isAr ? `جميع التقييمات (${reviews.length})` : `All Reviews (${reviews.length})`}
+            </TabsTrigger>
+            <TabsTrigger value="5">{isAr ? '5.0 نجوم فقط' : '5.0★ Highlights'}</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
+      {/* Category Ratings Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: isAr ? 'الموقع المركزي' : 'Downtown Location', score: '9.4' },
+          { label: isAr ? 'فريق العمل والمدير محمود' : 'Staff & Manager Mahmoud', score: '9.3' },
+          { label: isAr ? 'نظافة الغرف' : 'Cleanliness', score: '9.0' },
+          { label: isAr ? 'القيمة والإفطار' : 'Value & Breakfast', score: '8.9' },
+        ].map((metric) => (
+          <div
+            key={metric.label}
+            className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-4 flex items-center justify-between gap-3"
+          >
+            <span className="text-xs font-medium text-stone-600 dark:text-stone-300">
+              {metric.label}
+            </span>
+            <span className="font-mono-tabular font-semibold text-base text-[#0F3D3E] dark:text-[#D4A84F]">
+              {metric.score} / 10
+            </span>
+          </div>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         <div className="lg:col-span-7 space-y-5">
-          {reviews.map((rev) => (
-            <article
+          {filteredReviews.map((rev, idx) => (
+            <EditorialCard
               key={rev.id}
+              index={idx}
+              hoverLift={false}
               className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 space-y-3"
             >
               <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
@@ -337,42 +543,50 @@ export function ReviewsPage() {
               {rev.managerReply && (
                 <div className="mt-3 pt-3 border-t border-stone-200 dark:border-[#223238] text-xs text-stone-600 dark:text-stone-300">
                   <span className="font-semibold text-[#0F3D3E] dark:text-[#D4A84F]">
-                    Management Response:
+                    {isAr ? 'رد الإدارة:' : 'Management Response:'}
                   </span>{' '}
                   {rev.managerReply}
                 </div>
               )}
-            </article>
+            </EditorialCard>
           ))}
         </div>
 
         <div className="lg:col-span-5 rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 space-y-5">
           <h2 className="font-display text-2xl font-semibold">
-            {locale === 'ar' ? 'أضف تقييمك لإقامتك' : 'Share Your Stay Experience'}
+            {isAr ? 'أضف تقييمك لإقامتك' : 'Share Your Stay Experience'}
           </h2>
           {!user ? (
             <div className="space-y-4">
               <p className="text-sm text-stone-600 dark:text-stone-400">
-                Sign in with Google to publish a verified guest impression.
+                {isAr
+                  ? 'سجّل الدخول بحساب جوجل لنشر تقييمك الموثق حول إقامتك.'
+                  : 'Sign in with Google to publish a verified guest impression.'}
               </p>
               <Button type="button" onClick={() => void signIn()}>
-                Sign in with Google
+                {isAr ? 'تسجيل الدخول بجوجل' : 'Sign in with Google'}
               </Button>
             </div>
           ) : (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium mb-1">Your Name</label>
+                <label className="block text-xs font-medium mb-1">
+                  {isAr ? 'الاسم' : 'Your Name'}
+                </label>
                 <Input {...register('guestName')} />
                 {errors.guestName && <p className="text-xs text-red-600 mt-1">{errors.guestName.message}</p>}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium mb-1">Country</label>
+                  <label className="block text-xs font-medium mb-1">
+                    {isAr ? 'البلد' : 'Country'}
+                  </label>
                   <Input {...register('originCountry')} placeholder="e.g. Italy" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1">Rating (1-5)</label>
+                  <label className="block text-xs font-medium mb-1">
+                    {isAr ? 'التقييم (1-5)' : 'Rating (1-5)'}
+                  </label>
                   <Controller
                     control={control}
                     name="rating"
@@ -381,11 +595,11 @@ export function ReviewsPage() {
                         value={String(field.value)}
                         onValueChange={(val) => field.onChange(Number(val))}
                         options={[
-                          { value: '5', label: '5 — Exceptional' },
-                          { value: '4', label: '4 — Very Good' },
-                          { value: '3', label: '3 — Good' },
+                          { value: '5', label: isAr ? '5 — ممتاز جداً' : '5 — Exceptional' },
+                          { value: '4', label: isAr ? '4 — جيد جداً' : '4 — Very Good' },
+                          { value: '3', label: isAr ? '3 — جيد' : '3 — Good' },
                         ]}
-                        dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                        dir={isAr ? 'rtl' : 'ltr'}
                         ariaLabel="Rating"
                       />
                     )}
@@ -393,7 +607,9 @@ export function ReviewsPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Room Stayed In</label>
+                <label className="block text-xs font-medium mb-1">
+                  {isAr ? 'نوع الغرفة' : 'Room Stayed In'}
+                </label>
                 <Controller
                   control={control}
                   name="roomType"
@@ -401,25 +617,35 @@ export function ReviewsPage() {
                     <CustomSelect
                       value={field.value}
                       onValueChange={field.onChange}
-                      options={rooms.map((r) => ({ value: r.nameEn, label: r.nameEn }))}
-                      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                      options={rooms.map((r) => ({
+                        value: r.nameEn,
+                        label: isAr ? r.nameAr : r.nameEn,
+                      }))}
+                      dir={isAr ? 'rtl' : 'ltr'}
                       ariaLabel="Room Stayed In"
                     />
                   )}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Review Headline</label>
+                <label className="block text-xs font-medium mb-1">
+                  {isAr ? 'عنوان التقييم' : 'Review Headline'}
+                </label>
                 <Input {...register('title')} placeholder="What stood out most?" />
                 {errors.title && <p className="text-xs text-red-600 mt-1">{errors.title.message}</p>}
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Your Impression</label>
-                <Textarea {...register('comment')} placeholder="Share thoughts on your room, breakfast, or our team..." />
+                <label className="block text-xs font-medium mb-1">
+                  {isAr ? 'تفاصيل تجربتك' : 'Your Impression'}
+                </label>
+                <Textarea
+                  {...register('comment')}
+                  placeholder="Share thoughts on your room, breakfast, or our team..."
+                />
                 {errors.comment && <p className="text-xs text-red-600 mt-1">{errors.comment.message}</p>}
               </div>
               <Button type="submit" disabled={isSubmitting || submitReview.isPending} className="w-full">
-                {isSubmitting ? 'Submitting...' : 'Submit Review'}
+                {isSubmitting ? 'Submitting...' : isAr ? 'إرسال التقييم' : 'Submit Review'}
               </Button>
             </form>
           )}
@@ -430,8 +656,10 @@ export function ReviewsPage() {
 }
 
 export function LocationContactPage() {
-  const { locale } = useAppStore();
+  const { locale, navigate } = useAppStore();
+  const isAr = locale === 'ar';
   const { data: site = DEFAULT_SITE_CONTENT } = useSiteContent();
+  const [copiedAddr, setCopiedAddr] = useState(false);
 
   const {
     register,
@@ -457,10 +685,25 @@ export function LocationContactPage() {
         body: JSON.stringify(values),
       });
       if (!res.ok) throw new Error('Failed to send message');
-      toast.success('Inquiry sent to New Midtown reception! We will reply shortly.');
+      toast.success(
+        isAr
+          ? 'تم إرسال رسالتك إلى استقبال نيو ميدتاون بنجاح.'
+          : 'Inquiry sent to New Midtown reception! We will reply shortly.'
+      );
       reset();
     } catch {
       toast.error('Unable to send inquiry right now. Please reach us via WhatsApp.');
+    }
+  };
+
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(isAr ? site.addressAr : site.addressEn);
+      setCopiedAddr(true);
+      toast.success(isAr ? 'تم نسخ عنوان الفندق' : 'Hotel address copied');
+      setTimeout(() => setCopiedAddr(false), 1800);
+    } catch {
+      toast.error('Unable to copy address');
     }
   };
 
@@ -470,36 +713,89 @@ export function LocationContactPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 space-y-14">
-      <div className="max-w-3xl space-y-3">
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold text-balance">
-          {locale === 'ar' ? 'الموقع والتواصل المباشر' : 'Location & Direct Contact'}
-        </h1>
-        <p className="text-base text-stone-600 dark:text-stone-400">
-          {locale === 'ar' ? site.addressAr : site.addressEn}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="max-w-3xl space-y-3">
+          <h1 className="font-display text-4xl sm:text-5xl font-semibold text-balance">
+            {isAr ? 'الموقع والتواصل المباشر' : 'Location & Direct Contact'}
+          </h1>
+          <p className="text-base text-stone-600 dark:text-stone-400">
+            {isAr ? site.addressAr : site.addressEn}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={copyAddress}>
+            {copiedAddr ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            <span>{copiedAddr ? (isAr ? 'تم النسخ' : 'Copied') : isAr ? 'نسخ العنوان' : 'Copy Address'}</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => navigate('help')}>
+            {isAr ? 'مركز المساعدة والأسئلة' : 'Help & FAQ'}
+          </Button>
+        </div>
       </div>
 
-      <DowntownCairoMap />
+      <EditorialReveal delay={0.05}>
+        <DowntownCairoMap />
+      </EditorialReveal>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start pt-4">
+      {/* Direct Arrival Highlights */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <EditorialCard index={0} className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-5 space-y-2">
+          <div className="flex items-center gap-2 font-semibold text-sm text-stone-900 dark:text-stone-100">
+            <Plane className="h-4 w-4 text-[#0F3D3E] dark:text-[#D4A84F]" />
+            <span>{isAr ? 'من مطار القاهرة الدولي (CAI)' : 'From Cairo Airport (CAI)'}</span>
+          </div>
+          <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+            {isAr
+              ? '35–50 دقيقة بالسيارة (~21 كم). نوفر استقبالاً خاصاً من صالة الوصول مقابل 22 دولار.'
+              : '35–50 min by car (~21 km). Pre-book our private $22 arrivals pickup directly to 8 Gawad Housny.'}
+          </p>
+        </EditorialCard>
+
+        <EditorialCard index={1} className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-5 space-y-2">
+          <div className="flex items-center gap-2 font-semibold text-sm text-stone-900 dark:text-stone-100">
+            <TrainFront className="h-4 w-4 text-[#0F3D3E] dark:text-[#D4A84F]" />
+            <span>{isAr ? 'محطات المترو وقطارات رمسيس' : 'Sadat Metro & Ramses Rail'}</span>
+          </div>
+          <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+            {isAr
+              ? 'مترو محمد نجيب والسادات على بُعد 9–12 دقيقة سيراً، ومحطة رمسيس 10 دقائق بالتاكسي.'
+              : 'Mohamed Naguib & Sadat Metro are a 9–12 min walk; Ramses Railway Station is 10 min by car.'}
+          </p>
+        </EditorialCard>
+
+        <EditorialCard index={2} className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-5 space-y-2">
+          <div className="flex items-center gap-2 font-semibold text-sm text-stone-900 dark:text-stone-100">
+            <Compass className="h-4 w-4 text-[#0F3D3E] dark:text-[#D4A84F]" />
+            <span>{isAr ? 'دليل المشي في وسط البلد' : 'Downtown Walking Guide'}</span>
+          </div>
+          <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+            {isAr
+              ? 'تعرّف على مسارات المشي إلى طلعت حرب والمتحف المصري والنيل من دليل الضيوف.'
+              : 'Explore walkable loops to Talaat Harb, Egyptian Museum & Nile Corniche in our Cairo Guide.'}
+          </p>
+        </EditorialCard>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start pt-2">
         <div className="lg:col-span-5 space-y-6 rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6">
           <h2 className="font-display text-2xl font-semibold">
-            {locale === 'ar' ? 'بيانات الاستقبال' : 'Reception Desk'}
+            {isAr ? 'بيانات الاستقبال' : 'Reception Desk'}
           </h2>
           <div className="space-y-4 text-sm">
             <div className="flex items-start gap-3">
               <MapPin className="h-4 w-4 mt-1 text-[#0F3D3E] dark:text-[#D4A84F]" />
               <div>
-                <p className="font-medium">Address</p>
+                <p className="font-medium">{isAr ? 'العنوان' : 'Address'}</p>
                 <p className="text-stone-600 dark:text-stone-400">
-                  {locale === 'ar' ? site.addressAr : site.addressEn}
+                  {isAr ? site.addressAr : site.addressEn}
                 </p>
               </div>
             </div>
             <div className="flex items-start gap-3">
               <Phone className="h-4 w-4 mt-1 text-[#0F3D3E] dark:text-[#D4A84F]" />
               <div className="font-mono-tabular">
-                <p className="font-sans font-medium">Direct Phones</p>
+                <p className="font-sans font-medium">{isAr ? 'الهواتف المباشرة' : 'Direct Phones'}</p>
                 <p className="text-stone-600 dark:text-stone-400">{site.phonePrimary}</p>
                 <p className="text-stone-600 dark:text-stone-400">{site.phoneSecondary}</p>
               </div>
@@ -507,7 +803,7 @@ export function LocationContactPage() {
             <div className="flex items-start gap-3">
               <Clock className="h-4 w-4 mt-1 text-[#0F3D3E] dark:text-[#D4A84F]" />
               <div>
-                <p className="font-medium">Check-in & Check-out</p>
+                <p className="font-medium">{isAr ? 'مواعيد الدخول والمغادرة' : 'Check-in & Check-out'}</p>
                 <p className="text-stone-600 dark:text-stone-400 font-mono-tabular">
                   Check-in {site.checkInTime} · Check-out {site.checkOutTime}
                 </p>
@@ -522,7 +818,7 @@ export function LocationContactPage() {
             className="inline-flex items-center justify-center gap-2 w-full min-h-[44px] rounded-lg bg-[#0F3D3E] dark:bg-[#1A6365] text-white text-sm font-medium hover:opacity-95"
           >
             <MessageCircle className="h-4 w-4" />
-            <span>{locale === 'ar' ? 'تحدث معنا عبر واتساب' : 'Chat on WhatsApp'}</span>
+            <span>{isAr ? 'تحدث معنا عبر واتساب' : 'Chat on WhatsApp'}</span>
           </a>
         </div>
 
@@ -533,18 +829,22 @@ export function LocationContactPage() {
           <div className="flex items-center gap-2">
             <Mail className="h-5 w-5 text-[#0F3D3E] dark:text-[#D4A84F]" />
             <h2 className="font-display text-2xl font-semibold">
-              {locale === 'ar' ? 'أرسل رسالة للاستقبال' : 'Send an Inquiry'}
+              {isAr ? 'أرسل رسالة للاستقبال' : 'Send an Inquiry'}
             </h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">Full Name</label>
+              <label className="block text-xs font-medium mb-1">
+                {isAr ? 'الاسم الكامل' : 'Full Name'}
+              </label>
               <Input {...register('name')} placeholder="Your name" />
               {errors.name && <p className="text-xs text-red-600 mt-1">{errors.name.message}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Email</label>
+              <label className="block text-xs font-medium mb-1">
+                {isAr ? 'البريد الإلكتروني' : 'Email'}
+              </label>
               <Input type="email" {...register('email')} placeholder="you@example.com" />
               {errors.email && <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>}
             </div>
@@ -552,24 +852,30 @@ export function LocationContactPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">Phone / WhatsApp (Optional)</label>
+              <label className="block text-xs font-medium mb-1">
+                {isAr ? 'الهاتف / واتساب (اختياري)' : 'Phone / WhatsApp (Optional)'}
+              </label>
               <Input {...register('phone')} placeholder="+20..." />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Subject</label>
+              <label className="block text-xs font-medium mb-1">
+                {isAr ? 'الموضوع' : 'Subject'}
+              </label>
               <Input {...register('subject')} placeholder="Airport transfer, group stay..." />
               {errors.subject && <p className="text-xs text-red-600 mt-1">{errors.subject.message}</p>}
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1">Message</label>
+            <label className="block text-xs font-medium mb-1">
+              {isAr ? 'الرسالة' : 'Message'}
+            </label>
             <Textarea {...register('message')} placeholder="How can Manager Mahmoud and our team assist you?" />
             {errors.message && <p className="text-xs text-red-600 mt-1">{errors.message.message}</p>}
           </div>
 
           <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Sending...' : 'Send Message'}
+            {isSubmitting ? 'Sending...' : isAr ? 'إرسال الرسالة' : 'Send Message'}
           </Button>
         </form>
       </div>

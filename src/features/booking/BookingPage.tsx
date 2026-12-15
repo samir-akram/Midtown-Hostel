@@ -20,6 +20,7 @@ import { Button } from '../../components/ui/button.tsx';
 import { Input, Textarea } from '../../components/ui/input.tsx';
 import { CustomSelect } from '../../components/ui/select.tsx';
 import { DatePicker } from '../../components/ui/date-picker.tsx';
+import { SafeImage } from '../../components/layout/SafeImage.tsx';
 
 export function BookingPage() {
   const { locale, currency, bookingDraft, updateBookingDraft, navigate } = useAppStore();
@@ -49,6 +50,7 @@ export function BookingPage() {
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<BookingFormValues>({
     resolver: zodResolver(bookingFormSchema),
@@ -60,6 +62,28 @@ export function BookingPage() {
       notes: '',
     },
   });
+
+  const currentNotes = watch('notes') || '';
+  const quickNotes =
+    locale === 'ar'
+      ? [
+          'وصول رحلة ليلية متأخرة',
+          'غرفة هادئة في طابق مرتفع',
+          'حفظ الأمتعة قبل الساعة 15:00',
+          'إفطار نباتي',
+        ]
+      : [
+          'Late-night flight arrival',
+          'Quiet upper-floor room preference',
+          'Early luggage drop before 15:00',
+          'Vegetarian breakfast',
+        ];
+
+  const appendNotePreset = (preset: string) => {
+    if (currentNotes.includes(preset)) return;
+    const next = currentNotes.trim() ? `${currentNotes.trim()} · ${preset}` : preset;
+    setValue('notes', next);
+  };
 
   useEffect(() => {
     if (user?.displayName) setValue('guestName', user.displayName);
@@ -372,8 +396,20 @@ export function BookingPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium mb-1">{t.booking.notes}</label>
+              <div className="space-y-2">
+                <label className="block text-xs font-medium">{t.booking.notes}</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {quickNotes.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => appendNotePreset(preset)}
+                      className="text-xs px-2.5 py-1 rounded-md border border-stone-200 dark:border-[#223238] text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-[#18252A] transition-colors cursor-pointer"
+                    >
+                      + {preset}
+                    </button>
+                  ))}
+                </div>
                 <Textarea
                   {...register('notes')}
                   placeholder="Flight arrival time, quiet room preference, early airport pickup notes..."
@@ -394,12 +430,21 @@ export function BookingPage() {
 
           {selectedRoom && (
             <div className="space-y-4 text-sm">
+              <div className="aspect-[16/9] rounded-lg overflow-hidden border border-stone-200 dark:border-[#223238]">
+                <SafeImage
+                  src={selectedRoom.images[0]}
+                  alt={locale === 'ar' ? selectedRoom.nameAr : selectedRoom.nameEn}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+
               <div>
                 <p className="font-display text-2xl font-semibold text-stone-900 dark:text-stone-100">
                   {locale === 'ar' ? selectedRoom.nameAr : selectedRoom.nameEn}
                 </p>
                 <p className="text-xs text-stone-500 dark:text-stone-400 font-mono-tabular mt-1">
-                  {bookingDraft.checkIn} → {bookingDraft.checkOut} · {nights} {t.booking.nights}
+                  {bookingDraft.checkIn} → {bookingDraft.checkOut} · {nights} {t.booking.nights} ·{' '}
+                  {selectedRoom.sizeSqm} {t.rooms.sqm}
                 </p>
               </div>
 
@@ -433,9 +478,20 @@ export function BookingPage() {
                 </div>
               </div>
 
-              <p className="text-xs text-stone-500 dark:text-stone-400">
-                Check-in {site.checkInTime} · Check-out {site.checkOutTime} · Pay at property upon arrival.
-              </p>
+              <div className="text-xs text-stone-500 dark:text-stone-400 space-y-1">
+                <p>
+                  Check-in {site.checkInTime} · Check-out {site.checkOutTime} · Pay at property upon arrival.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('policies')}
+                  className="text-[#0F3D3E] dark:text-[#D4A84F] hover:underline cursor-pointer"
+                >
+                  {locale === 'ar'
+                    ? 'إلغاء مجاني حتى 24 ساعة قبل الوصول · مراجعة السياسات'
+                    : 'Free cancellation up to 24h before arrival · View House Rules'}
+                </button>
+              </div>
 
               {!user ? (
                 <div className="space-y-3 pt-2">

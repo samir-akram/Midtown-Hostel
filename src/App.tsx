@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MotionConfig } from 'motion/react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { FirebaseProvider } from './hooks/useAuth.tsx';
@@ -7,6 +7,9 @@ import { ErrorBoundary } from './components/layout/ErrorBoundary.tsx';
 import { Navbar } from './components/layout/Navbar.tsx';
 import { UtilityStrip } from './components/layout/UtilityStrip.tsx';
 import { Footer } from './components/layout/Footer.tsx';
+import { EditorialPageTransition } from './components/ui/editorial-motion.tsx';
+import { CookieConsent } from './components/privacy/CookieConsent.tsx';
+import { OfflineIndicator } from './components/pwa/OfflineIndicator.tsx';
 import { HomePage } from './features/public/HomePage.tsx';
 import { RoomsPage } from './features/public/RoomsPage.tsx';
 import { RoomDetailPage } from './features/public/RoomDetailPage.tsx';
@@ -18,6 +21,13 @@ import {
   LocationContactPage,
   ReviewsPage,
 } from './features/public/SecondaryPages.tsx';
+import { HelpCenterPage } from './features/public/HelpCenterPage.tsx';
+import {
+  AboutPage,
+  CairoGuidePage,
+  PoliciesPage,
+} from './features/public/GuidesAndStoryPages.tsx';
+import { RoomCompareModal } from './features/public/RoomCompareModal.tsx';
 import { AdminDashboard } from './features/admin/AdminDashboard.tsx';
 import { applyLocaleToDom, applyThemeToDom, useAppStore } from './store/useAppStore.ts';
 
@@ -31,7 +41,7 @@ const queryClient = new QueryClient({
 });
 
 function AppShell() {
-  const { route, theme, locale } = useAppStore();
+  const { route, selectedRoomSlug, theme, locale } = useAppStore();
 
   useEffect(() => {
     applyThemeToDom(theme);
@@ -49,23 +59,34 @@ function AppShell() {
     );
   }
 
+  const pageKey = route === 'room-detail' ? `${route}:${selectedRoomSlug ?? ''}` : route;
+
   return (
     <div className="min-h-screen flex flex-col bg-stone-50 dark:bg-[#0B1215] text-stone-900 dark:text-stone-100 transition-colors duration-200">
       <Navbar />
       <UtilityStrip />
       <main className="flex-1">
         <ErrorBoundary>
-          {route === 'home' && <HomePage />}
-          {route === 'rooms' && <RoomsPage />}
-          {route === 'room-detail' && <RoomDetailPage />}
-          {route === 'book' && <BookingPage />}
-          {route === 'amenities' && <AmenitiesPage />}
-          {route === 'gallery' && <GalleryPage />}
-          {route === 'reviews' && <ReviewsPage />}
-          {route === 'location' && <LocationContactPage />}
-          {route === 'my-stays' && <MyStaysPage />}
+          <AnimatePresence mode="wait">
+            <EditorialPageTransition routeKey={pageKey}>
+              {route === 'home' && <HomePage />}
+              {route === 'rooms' && <RoomsPage />}
+              {route === 'room-detail' && <RoomDetailPage />}
+              {route === 'book' && <BookingPage />}
+              {route === 'amenities' && <AmenitiesPage />}
+              {route === 'gallery' && <GalleryPage />}
+              {route === 'reviews' && <ReviewsPage />}
+              {route === 'location' && <LocationContactPage />}
+              {route === 'help' && <HelpCenterPage />}
+              {route === 'cairo-guide' && <CairoGuidePage />}
+              {route === 'about' && <AboutPage />}
+              {route === 'policies' && <PoliciesPage />}
+              {route === 'my-stays' && <MyStaysPage />}
+            </EditorialPageTransition>
+          </AnimatePresence>
         </ErrorBoundary>
       </main>
+      <RoomCompareModal />
       <Footer />
     </div>
   );
@@ -101,6 +122,8 @@ export default function App() {
         )}
         <MotionConfig reducedMotion="user">
           <AppShell />
+          <CookieConsent />
+          <OfflineIndicator />
         </MotionConfig>
         <Toaster position="bottom-right" richColors />
       </FirebaseProvider>

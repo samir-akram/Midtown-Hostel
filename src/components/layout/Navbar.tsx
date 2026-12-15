@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Menu, X } from 'lucide-react';
 import { useAppStore, type AppRoute } from '../../store/useAppStore.ts';
 import { getTranslations } from '../../i18n/translations.ts';
 import { Button } from '../ui/button.tsx';
+import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
 import { cn } from '../../lib/utils.ts';
 
 export function Navbar() {
@@ -13,10 +15,22 @@ export function Navbar() {
 
   const navItems: { label: string; route: AppRoute }[] = [
     { label: t.nav.rooms, route: 'rooms' },
+    { label: t.nav.cairoGuide, route: 'cairo-guide' },
+    { label: t.nav.amenities, route: 'amenities' },
+    { label: t.nav.location, route: 'location' },
+    { label: t.nav.help, route: 'help' },
+  ];
+
+  const mobileNavItems: { label: string; route: AppRoute }[] = [
+    { label: t.nav.rooms, route: 'rooms' },
+    { label: t.nav.cairoGuide, route: 'cairo-guide' },
     { label: t.nav.amenities, route: 'amenities' },
     { label: t.nav.gallery, route: 'gallery' },
     { label: t.nav.reviews, route: 'reviews' },
     { label: t.nav.location, route: 'location' },
+    { label: t.nav.help, route: 'help' },
+    { label: t.nav.about, route: 'about' },
+    { label: t.nav.policies, route: 'policies' },
   ];
 
   const handleNav = (next: AppRoute) => {
@@ -85,65 +99,79 @@ export function Navbar() {
       </div>
 
       {/* Responsive mobile drawer */}
-      {mobileOpen && (
-        <div className="md:hidden border-t border-stone-200 dark:border-[#223238] bg-stone-50 dark:bg-[#0B1215] px-4 py-4 space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            {navItems.map((item) => (
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="md:hidden border-t border-stone-200 dark:border-[#223238] bg-stone-50 dark:bg-[#0B1215] px-4 py-4 space-y-4"
+          >
+            <div className="grid grid-cols-2 gap-2">
+              {mobileNavItems.map((item) => (
+                <button
+                  key={item.route}
+                  type="button"
+                  onClick={() => handleNav(item.route)}
+                  className={cn(
+                    'min-h-[44px] px-3 rounded-lg text-start text-sm font-medium hover:bg-stone-100 dark:hover:bg-[#18252A]',
+                    route === item.route
+                      ? 'bg-stone-100 dark:bg-[#18252A] text-[#0F3D3E] dark:text-[#D4A84F]'
+                      : 'text-stone-800 dark:text-stone-200'
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
               <button
-                key={item.route}
                 type="button"
-                onClick={() => handleNav(item.route)}
-                className="min-h-[44px] px-3 rounded-lg text-left text-sm font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#18252A]"
+                onClick={() => handleNav('my-stays')}
+                className="min-h-[44px] px-3 rounded-lg text-start text-sm font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#18252A]"
               >
-                {item.label}
+                {t.nav.myStays}
               </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => handleNav('my-stays')}
-              className="min-h-[44px] px-3 rounded-lg text-left text-sm font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#18252A]"
-            >
-              {t.nav.myStays}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNav('admin')}
-              className="min-h-[44px] px-3 rounded-lg text-left text-sm font-medium text-[#0F3D3E] dark:text-[#D4A84F] hover:bg-stone-100 dark:hover:bg-[#18252A]"
-            >
-              {t.nav.admin}
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200 dark:border-[#223238]">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-            >
-              {locale === 'en' ? 'العربية' : 'English'}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            >
-              {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrency(currency === 'USD' ? 'EGP' : 'USD')}
-            >
-              {currency}
-            </Button>
-            <Button type="button" size="sm" className="ms-auto" onClick={() => handleNav('book')}>
-              {t.nav.bookStay}
-            </Button>
-          </div>
-        </div>
-      )}
+              <button
+                type="button"
+                onClick={() => handleNav('admin')}
+                className="min-h-[44px] px-3 rounded-lg text-start text-sm font-medium text-[#0F3D3E] dark:text-[#D4A84F] hover:bg-stone-100 dark:hover:bg-[#18252A]"
+              >
+                {t.nav.admin}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200 dark:border-[#223238]">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+              >
+                {locale === 'en' ? 'العربية' : 'English'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              >
+                {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrency(currency === 'USD' ? 'EGP' : 'USD')}
+              >
+                {currency}
+              </Button>
+              <PWAInstallButton variant="button" />
+              <Button type="button" size="sm" className="ms-auto" onClick={() => handleNav('book')}>
+                {t.nav.bookStay}
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

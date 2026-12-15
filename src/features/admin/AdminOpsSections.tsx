@@ -361,6 +361,21 @@ export function ReviewsAdminSection() {
   const { moderateReview } = useAdminMutations();
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
+  const replyTemplates = [
+    {
+      label: 'Warm welcome',
+      text: 'Thank you so much for staying with us! You are always welcome back at your home in Downtown Cairo. — Mahmoud & Team',
+    },
+    {
+      label: 'Breakfast & terrace',
+      text: 'We are delighted you enjoyed our fresh morning terrace breakfast and peaceful 4th-floor rooms. Safe travels onwards!',
+    },
+    {
+      label: 'Tour & concierge',
+      text: 'It was our pleasure coordinating your Cairo excursions and arrival—hope to welcome you back to Gawad Housny soon!',
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <div>
@@ -403,7 +418,19 @@ export function ReviewsAdminSection() {
             </div>
             <p className="text-sm font-medium">{rev.title}</p>
             <p className="text-sm text-stone-600 dark:text-stone-300">{rev.comment}</p>
-            <div className="flex gap-2 pt-2">
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {replyTemplates.map((tpl) => (
+                <button
+                  key={tpl.label}
+                  type="button"
+                  onClick={() => setReplyDrafts({ ...replyDrafts, [rev.id]: tpl.text })}
+                  className="text-xs px-2.5 py-1 rounded-md border border-stone-200 dark:border-[#223238] text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-[#18252A] cursor-pointer"
+                >
+                  + {tpl.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
               <Input
                 value={replyDrafts[rev.id] ?? rev.managerReply ?? ''}
                 onChange={(e) => setReplyDrafts({ ...replyDrafts, [rev.id]: e.target.value })}

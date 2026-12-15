@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
 import { AnimatePresence } from 'motion/react';
-import { ArrowUpDown, Check, Flame, RotateCcw, Sparkles, Users, Wind } from 'lucide-react';
+import { ArrowUpDown, Check, Columns3, Flame, RotateCcw, Sparkles, Users, Wind } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore.ts';
 import { useAvailability, useRooms, useSiteContent } from '../../hooks/useHotelData.ts';
 import { DEFAULT_SITE_CONTENT } from '../../data/seedCatalog.ts';
@@ -13,13 +13,23 @@ import { DatePicker } from '../../components/ui/date-picker.tsx';
 import { RangeSlider } from '../../components/ui/slider.tsx';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/switch.tsx';
 import { AnimatedRoomCard } from '../../components/ui/room-card-motion.tsx';
+import { EditorialReveal } from '../../components/ui/editorial-motion.tsx';
 import { Skeleton } from '../../components/ui/primitives.tsx';
 import type { RoomCategory } from '../../domain/types.ts';
 
 type SortOrder = 'recommended' | 'price_asc' | 'price_desc';
 
 export function RoomsPage() {
-  const { locale, currency, bookingDraft, updateBookingDraft, navigate } = useAppStore();
+  const {
+    locale,
+    currency,
+    bookingDraft,
+    updateBookingDraft,
+    compareRoomIds,
+    toggleCompareRoom,
+    setCompareModalOpen,
+    navigate,
+  } = useAppStore();
   const { data: rooms = [], isLoading } = useRooms();
   const { data: slots = [] } = useAvailability();
   const { data: site = DEFAULT_SITE_CONTENT } = useSiteContent();
@@ -123,17 +133,31 @@ export function RoomsPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 space-y-10">
-      <div className="space-y-3 max-w-3xl">
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold text-stone-900 dark:text-stone-100 text-balance">
-          {t.sections.featuredTitle}
-        </h1>
-        <p className="text-base text-stone-600 dark:text-stone-400">
-          {t.sections.featuredSub}
-        </p>
-      </div>
+      <EditorialReveal immediate>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-3 max-w-3xl">
+            <h1 className="font-display text-4xl sm:text-5xl font-semibold text-stone-900 dark:text-stone-100 text-balance">
+              {t.sections.featuredTitle}
+            </h1>
+            <p className="text-base text-stone-600 dark:text-stone-400">
+              {t.sections.featuredSub}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setCompareModalOpen(true)}
+          >
+            <Columns3 className="h-4 w-4" />
+            <span>
+              {t.rooms.compareRooms} ({Math.max(2, compareRoomIds.length)})
+            </span>
+          </Button>
+        </div>
+      </EditorialReveal>
 
       {/* Interactive Date & Filter Bar */}
-      <div className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-5 space-y-5">
+      <EditorialReveal immediate delay={0.07} className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-5 space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-medium text-stone-500 dark:text-stone-400 mb-1.5">
@@ -288,7 +312,7 @@ export function RoomsPage() {
             )}
           </div>
         </div>
-      </div>
+      </EditorialReveal>
 
       {/* Room Cards */}
       {isLoading ? (
@@ -371,17 +395,42 @@ export function RoomsPage() {
                       </p>
                     </div>
 
-                    <div className="pt-4 border-t border-stone-200 dark:border-[#223238] flex items-center justify-between gap-3">
-                      <div>
-                        <span className="text-lg font-semibold font-mono-tabular text-stone-900 dark:text-stone-100">
-                          {formatMoney(nightly, currency, site.egpPerUsd, locale)}
-                        </span>
-                        <span className="text-xs text-stone-500 dark:text-stone-400 ms-1">
-                          {t.rooms.perNight}
-                        </span>
+                    <div className="pt-4 border-t border-stone-200 dark:border-[#223238] space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-lg font-semibold font-mono-tabular text-stone-900 dark:text-stone-100">
+                            {formatMoney(nightly, currency, site.egpPerUsd, locale)}
+                          </span>
+                          <span className="text-xs text-stone-500 dark:text-stone-400 ms-1">
+                            {t.rooms.perNight}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleCompareRoom(room.id)}
+                          aria-pressed={compareRoomIds.includes(room.id)}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0',
+                            compareRoomIds.includes(room.id)
+                              ? 'border-[#0F3D3E] bg-[#0F3D3E]/10 text-[#0F3D3E] dark:border-[#D4A84F] dark:text-[#D4A84F]'
+                              : 'border-stone-200 dark:border-[#223238] text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-[#18252A]'
+                          )}
+                        >
+                          {compareRoomIds.includes(room.id) ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Columns3 className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {compareRoomIds.includes(room.id)
+                              ? t.rooms.compareAdded
+                              : t.rooms.compareAdd}
+                          </span>
+                        </button>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center justify-end gap-2">
                         <Button
                           type="button"
                           variant="ghost"
