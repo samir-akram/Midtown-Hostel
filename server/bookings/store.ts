@@ -51,6 +51,20 @@ export interface BookingStore {
    * client-side check could not win.
    */
   createBookingAtomic(draft: BookingDraft): Promise<{ bookingId: string; bookingRef: string } | null>;
+  /**
+   * Block every night in a range for maintenance, in one transaction. Returns the dates
+   * that were already taken, which is the honest answer to "why did it not work".
+   */
+  blockNights(input: {
+    roomId: string;
+    dates: string[];
+    reason: string;
+  }): Promise<{ blocked: number; conflicts: string[] }>;
+  /** Release nights a maintenance block holds. Booked nights are left alone. */
+  releaseBlock(input: {
+    roomId: string;
+    dates: string[];
+  }): Promise<{ released: number }>;
   /** Release the nights a booking holds. Safe to call twice. */
   releaseNights(bookingId: string): Promise<{ released: number; status: string } | null>;
   getBooking(bookingId: string): Promise<{ id: string; userId: string | null; status: string } | null>;

@@ -159,6 +159,42 @@ export async function createGuestBooking(
   };
 }
 
+export async function blockRoomNights(
+  store: BookingStore,
+  input: { roomId: string; from: string; to: string; reason?: string }
+): Promise<BookingResult> {
+  const nights = nightsBetween(input.from, input.to);
+  if (nights < 1 || nights > 120) {
+    return { status: 400, body: { error: 'invalid_range', message: 'Choose a range of 1 to 120 nights' } };
+  }
+  const room = await store.getRoom(input.roomId);
+  if (!room) return { status: 404, body: { error: 'unknown_room' } };
+
+  const dates = nightDates(input.from, nights);
+  const result = await store.blockNights({
+    roomId: room.id,
+    dates,
+    reason: (input.reason ?? 'maintenance').slice(0, 120),
+  });
+  return {
+    status: result.conflicts.length ? 409 : 201,
+    body: { blocked: result.blocked, conflicts: result.conflicts },
+  };
+}
+
+export async function releaseRoomNights(
+  store: BookingStore,
+  input: { roomId: string; from: string; to: string }
+): Promise<BookingResult> {
+  const nights = nightsBetween(input.from, input.to);
+  if (nights < 1 || nights > 120) {
+    return { status: 400, body: { error: 'invalid_range' } };
+  }
+  const dates = nightDates(input.from, nights);
+  const result = await store.releaseBlock({ roomId: input.roomId, dates });
+  return { status: 200, body: { released: result.released } };
+}
+
 export async function cancelBooking(
   store: BookingStore,
   bookingId: string

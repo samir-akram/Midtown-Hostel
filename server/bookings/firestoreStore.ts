@@ -88,6 +88,54 @@ export class FirestoreBookingStore implements BookingStore {
     }
   }
 
+  async blockNights(input: {
+    roomId: string;
+    dates: string[];
+    reason: string;
+  }): Promise<{ blocked: number; conflicts: string[] }> {
+    const slots = input.dates.map((date) => this.availability.doc(`${input.roomId}_${date}`));
+    let blocked = 0;
+    const conflicts: string[] = [];
+    await adminDb.runTransaction(async (tx) => {
+      const snaps = await tx.getAll(...slots);
+      snaps.forEach((snap, index) => {
+        if (snap.exists) {
+          conflicts.push(input.dates[index]);
+          return;
+        }
+        tx.set(slots[index], {
+          id: slots[index].id,
+          roomId: input.roomId,
+          date: input.dates[index],
+          bookingId: null,
+          userId: null,
+          status: 'blocked',
+          reason: input.reason,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        blocked += 1;
+      });
+    });
+    return { blocked, conflicts };
+  }
+
+  async releaseBlock(input: { roomId: string; dates: string[] }): Promise<{ released: number }> {
+    const slots = input.dates.map((date) => this.availability.doc(`${input.roomId}_${date}`));
+    let released = 0;
+    await adminDb.runTransaction(async (tx) => {
+      const snaps = await tx.getAll(...slots);
+      snaps.forEach((snap, index) => {
+        // Only a maintenance block is removable here; a booked night belongs to a booking.
+        if (snap.exists && snap.get('status') === 'blocked') {
+          tx.delete(slots[index]);
+          released += 1;
+        }
+      });
+    });
+    return { released };
+  }
+
   async releaseNights(bookingId: string): Promise<{ released: number; status: string } | null> {
     const bookingSnap = await this.bookings.doc(bookingId).get();
     if (!bookingSnap.exists) return null;

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { adminDb, requireFirebaseAuth, type AuthRequest } from '../middleware/security.ts';
 import { firestoreBookingStore } from '../bookings/firestoreStore.ts';
-import { cancelBooking, createGuestBooking } from '../bookings/service.ts';
+import { blockRoomNights, cancelBooking, createGuestBooking, releaseRoomNights } from '../bookings/service.ts';
 
 /**
  * Guest booking.
@@ -58,5 +58,43 @@ bookingsRouter.post('/:bookingId/cancel', requireFirebaseAuth, async (req: AuthR
     return;
   }
   const result = await cancelBooking(firestoreBookingStore, req.params.bookingId);
+  res.status(result.status).json(result.body);
+});
+
+const blockSchema = z.object({
+  roomId: z.string().min(1).max(128),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  reason: z.string().trim().max(120).optional(),
+});
+
+/** Maintenance blocks, staff only, written with the same transaction as a booking. */
+bookingsRouter.post('/admin/availability/block', requireFirebaseAuth, async (req: AuthRequest, res) => {
+  const user = req.user;
+  if (!user || !(await isAdminUid(user.uid, user.email))) {
+    res.status(403).json({ error: 'admin_only' });
+    return;
+  }
+  const parsed = blockSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    return;
+  }
+  const result = await blockRoomNights(firestoreBookingStore, parsed.data);
+  res.status(result.status).json(result.body);
+});
+
+bookingsRouter.post('/admin/availability/release', requireFirebaseAuth, async (req: AuthRequest, res) => {
+  const user = req.user;
+  if (!user || !(await isAdminUid(user.uid, user.email))) {
+    res.status(403).json({ error: 'admin_only' });
+    return;
+  }
+  const parsed = blockSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    return;
+  }
+  const result = await releaseRoomNights(firestoreBookingStore, parsed.data);
   res.status(result.status).json(result.body);
 });

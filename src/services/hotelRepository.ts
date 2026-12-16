@@ -13,7 +13,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OWNER_ADMIN_EMAIL, OperationType } from '../lib/firebase.ts';
+import { auth, db, handleFirestoreError, OWNER_ADMIN_EMAIL, OperationType } from '../lib/firebase.ts';
 import {
   DEFAULT_SITE_CONTENT,
   SEED_REVIEWS,
@@ -218,6 +218,55 @@ export async function createBookingAtomic(payload: CreateBookingPayload): Promis
  * The server owns the amount: it reads the booking's own total and opens the XPay session
  * itself, so the browser cannot ask to pay less than the stay costs.
  */
+/**
+ * Maintenance blocks go through the API now, with the same night-slot ids the booking
+ * transaction claims. The old client-side block wrote `avail_<room>_<date>` documents,
+ * which a booking never looked at, so a blocked room could still be booked.
+ */
+export async function blockRoomDates(input: {
+  roomId: string;
+  from: string;
+  to: string;
+  reason?: string;
+}): Promise<{ blocked: number; conflicts: string[] }> {
+  const response = await fetch('/api/bookings/admin/availability/block', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(await authHeader()) },
+    body: JSON.stringify(input),
+  });
+  const body = (await response.json().catch(() => ({}))) as {
+    blocked?: number;
+    conflicts?: string[];
+    error?: string;
+  };
+  if (response.status === 409) {
+    return { blocked: body.blocked ?? 0, conflicts: body.conflicts ?? [] };
+  }
+  if (!response.ok) throw new Error(body.error ?? 'The block could not be saved.');
+  return { blocked: body.blocked ?? 0, conflicts: body.conflicts ?? [] };
+}
+
+export async function releaseRoomDates(input: {
+  roomId: string;
+  from: string;
+  to: string;
+}): Promise<{ released: number }> {
+  const response = await fetch('/api/bookings/admin/availability/release', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(await authHeader()) },
+    body: JSON.stringify(input),
+  });
+  const body = (await response.json().catch(() => ({}))) as { released?: number; error?: string };
+  if (!response.ok) throw new Error(body.error ?? 'The block could not be released.');
+  return { released: body.released ?? 0 };
+}
+
+async function authHeader(): Promise<Record<string, string>> {
+  const current = auth.currentUser;
+  if (!current) return {};
+  return { authorization: `Bearer ${await current.getIdToken()}` };
+}
+
 export async function startBookingPayment(bookingId: string): Promise<string> {
   const response = await fetch('/api/payments/checkout', {
     method: 'POST',

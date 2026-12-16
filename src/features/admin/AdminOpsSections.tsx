@@ -15,6 +15,7 @@ import { useAuth } from '../../hooks/useAuth.tsx';
 import { DEFAULT_SITE_CONTENT } from '../../data/seedCatalog.ts';
 import type { ReviewStatus, StaffRole } from '../../domain/types.ts';
 import { format } from 'date-fns';
+import { blockRoomDates, releaseRoomDates } from '../../services/hotelRepository.ts';
 import { Button } from '../../components/ui/button.tsx';
 import { Input, Textarea } from '../../components/ui/input.tsx';
 import { CustomSelect } from '../../components/ui/select.tsx';
@@ -145,15 +146,26 @@ export function PricingCalendarSection() {
       toast.error('Please pick a valid room and date range.');
       return;
     }
-    await createBlock.mutateAsync({
-      room,
-      checkIn: blockStart,
-      checkOut: blockEnd,
-      adminUid: user.uid,
-    });
-    toast.success(`Blocked dates for ${room.nameEn}`);
-    setBlockStart('');
-    setBlockEnd('');
+    try {
+      const result = await blockRoomDates({
+        roomId: room.id,
+        from: blockStart,
+        to: blockEnd,
+        reason: 'maintenance',
+      });
+      if (result.conflicts.length) {
+        // Say which nights are taken rather than pretending the block went in.
+        toast.error(
+          `Blocked ${result.blocked} night(s). Already taken: ${result.conflicts.join(', ')}`
+        );
+      } else {
+        toast.success(`Blocked ${result.blocked} night(s) for ${room.nameEn}`);
+      }
+      setBlockStart('');
+      setBlockEnd('');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The block could not be saved.');
+    }
   };
 
   return (
@@ -260,8 +272,20 @@ export function PricingCalendarSection() {
                     variant="ghost"
                     size="sm"
                     onClick={async () => {
-                      await deleteBlock.mutateAsync(s.id);
-                      toast.success('Availability block removed');
+                      try {
+                        // Release through the API so the same night ids the booking
+                        // transaction claims are the ones that get freed.
+                        await releaseRoomDates({
+                          roomId: s.roomId,
+                          from: s.checkIn,
+                          to: s.checkOut,
+                        });
+                        toast.success('Availability block removed');
+                      } catch (error) {
+                        toast.error(
+                          error instanceof Error ? error.message : 'The block could not be released.'
+                        );
+                      }
                     }}
                   >
                     <Trash2 className="h-4 w-4 text-red-600" />
@@ -278,7 +302,7 @@ export function PricingCalendarSection() {
 
 export function ContentAdminSection() {
   const { data: site = DEFAULT_SITE_CONTENT } = useSiteContent();
-  const { updateSiteContent } = useAdminMutations();
+  const { updateSiteContent, createBlock, deleteBlock } = useAdminMutations();
   const [form, setForm] = useState(site);
 
   const handleSave = async (e: React.FormEvent) => {

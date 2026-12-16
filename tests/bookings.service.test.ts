@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createGuestBooking, cancelBooking, nightsBetween, priceStay } from '../server/bookings/service.ts';
+import { blockRoomNights, cancelBooking, createGuestBooking, nightsBetween, priceStay, releaseRoomNights } from '../server/bookings/service.ts';
 import type { BookingDraft, BookingStore, ChargeSettings, RoomRate } from '../server/bookings/store.ts';
 
 /**
@@ -30,6 +30,31 @@ class MemoryStore implements BookingStore {
     draft.nightSlotIds.forEach((id) => this.slots.set(id, draft.id));
     this.bookings.set(draft.id, { ...draft, status: 'pending' });
     return { bookingId: draft.id, bookingRef: draft.bookingRef };
+  }
+  async blockNights(input: { roomId: string; dates: string[]; reason: string }) {
+    let blocked = 0;
+    const conflicts: string[] = [];
+    for (const date of input.dates) {
+      const id = `${input.roomId}_${date}`;
+      if (this.slots.has(id)) {
+        conflicts.push(date);
+        continue;
+      }
+      this.slots.set(id, 'block');
+      blocked += 1;
+    }
+    return { blocked, conflicts };
+  }
+  async releaseBlock(input: { roomId: string; dates: string[] }) {
+    let released = 0;
+    for (const date of input.dates) {
+      const id = `${input.roomId}_${date}`;
+      if (this.slots.get(id) === 'block') {
+        this.slots.delete(id);
+        released += 1;
+      }
+    }
+    return { released };
   }
   async releaseNights(bookingId: string) {
     const booking = this.bookings.get(bookingId);
@@ -129,6 +154,50 @@ describe('guest booking without an account', () => {
     const store = new MemoryStore();
     const result = await cancelBooking(store, 'bkg_missing');
     expect(result.status).toBe(404);
+  });
+});
+
+describe('blocking nights for maintenance', () => {
+  test('a block stops a guest booking those nights', async () => {
+    const store = new MemoryStore();
+    const block = await blockRoomNights(store, { roomId: 'room-twin-balcony', from: '2027-06-01', to: '2027-06-04', reason: 'paint' });
+    expect(block.status).toBe(201);
+    expect(block.body.blocked).toBe(3);
+    const attempt = await createGuestBooking(
+      store,
+      { ...stay, checkIn: '2027-06-02', checkOut: '2027-06-03' },
+      NOW
+    );
+    expect(attempt.status).toBe(409);
+  });
+
+  test('a block over booked nights reports the conflict instead of half-succeeding', async () => {
+    const store = new MemoryStore();
+    await createGuestBooking(store, stay, NOW);
+    const block = await blockRoomNights(store, { roomId: 'room-twin-balcony', from: '2027-03-11', to: '2027-03-14' });
+    expect(block.status).toBe(409);
+    expect(block.body.conflicts).toEqual(['2027-03-11', '2027-03-12']);
+  });
+
+  test('releasing a block puts the nights back on sale', async () => {
+    const store = new MemoryStore();
+    await blockRoomNights(store, { roomId: 'room-twin-balcony', from: '2027-07-01', to: '2027-07-03' });
+    const release = await releaseRoomNights(store, { roomId: 'room-twin-balcony', from: '2027-07-01', to: '2027-07-03' });
+    expect(release.status).toBe(200);
+    expect(release.body.released).toBe(2);
+    const attempt = await createGuestBooking(
+      store,
+      { ...stay, checkIn: '2027-07-01', checkOut: '2027-07-03' },
+      NOW
+    );
+    expect(attempt.status).toBe(201);
+  });
+
+  test('a block cannot be used to erase a paid guest stay', async () => {
+    const store = new MemoryStore();
+    await createGuestBooking(store, stay, NOW);
+    const release = await releaseRoomNights(store, { roomId: 'room-twin-balcony', from: '2027-03-10', to: '2027-03-13' });
+    expect(release.body.released).toBe(0);
   });
 });
 
