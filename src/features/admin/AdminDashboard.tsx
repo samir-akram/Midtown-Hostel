@@ -20,6 +20,7 @@ import { useAuth } from '../../hooks/useAuth.tsx';
 import { useAdminMutations } from '../../hooks/useHotelData.ts';
 import { useAppStore, type AdminSection } from '../../store/useAppStore.ts';
 import { cn } from '../../lib/utils.ts';
+import { SignInError } from '../../components/ui/sign-in-error.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import {
   BookingsAdminSection,
@@ -71,6 +72,7 @@ export function AdminDashboard() {
               <LogIn className="h-4 w-4" />
               <span>Sign in with Google</span>
             </Button>
+            <SignInError locale={locale === 'ar' ? 'ar' : 'en'} />
             <Button type="button" variant="ghost" onClick={() => navigate('home')}>
               Return to Public Website
             </Button>

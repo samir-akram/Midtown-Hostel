@@ -7,6 +7,7 @@ import { BOOKING_EXTRAS, DEFAULT_SITE_CONTENT } from '../../data/seedCatalog.ts'
 import { useAppStore } from '../../store/useAppStore.ts';
 import { formatMoney } from '../../lib/utils.ts';
 import type { Booking } from '../../domain/types.ts';
+import { SignInError } from '../../components/ui/sign-in-error.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog.tsx';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/switch.tsx';
@@ -40,6 +41,7 @@ export function MyStaysPage() {
           <LogIn className="h-4 w-4" />
           <span>{isAr ? 'تسجيل الدخول بجوجل' : 'Sign in with Google'}</span>
         </Button>
+        <SignInError locale={isAr ? 'ar' : 'en'} />
       </div>
     );
   }

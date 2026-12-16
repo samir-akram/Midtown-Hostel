@@ -16,6 +16,7 @@ import { BOOKING_EXTRAS, DEFAULT_SITE_CONTENT } from '../../data/seedCatalog.ts'
 import { bookingFormSchema, type Booking, type BookingFormValues } from '../../domain/types.ts';
 import { getTranslations } from '../../i18n/translations.ts';
 import { calculateNights, cn, formatMoney, isRoomAvailableForRange } from '../../lib/utils.ts';
+import { SignInError } from '../../components/ui/sign-in-error.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { Input, Textarea } from '../../components/ui/input.tsx';
 import { CustomSelect } from '../../components/ui/select.tsx';
@@ -168,14 +169,8 @@ export function BookingPage() {
 
   const onSubmit = async (values: BookingFormValues) => {
     if (!selectedRoom) return;
-    if (!user) {
-      toast.error(
-        locale === 'ar'
-          ? 'يرجى تسجيل الدخول بجوجل أولاً لتأكيد الحجز'
-          : 'Please sign in with Google to confirm your reservation.'
-      );
-      return;
-    }
+    // No account needed: the API creates the booking and the guest is contacted by email
+    // and phone. Signing in only links the booking to an account so it shows in My Stays.
     if (!available) {
       toast.error(
         locale === 'ar'
@@ -187,7 +182,7 @@ export function BookingPage() {
 
     try {
       const created = await createBooking.mutateAsync({
-        userId: user.uid,
+        userId: user?.uid ?? '',
         room: selectedRoom,
         guestName: values.guestName,
         guestEmail: values.guestEmail,
@@ -511,23 +506,7 @@ export function BookingPage() {
                 </button>
               </div>
 
-              {!user ? (
-                <div className="space-y-3 pt-2">
-                  <Button
-                    type="button"
-                    size="lg"
-                    variant="gold"
-                    className="w-full"
-                    onClick={() => void signIn()}
-                  >
-                    <Lock className="h-4 w-4" />
-                    <span>{t.booking.signInToConfirm}</span>
-                  </Button>
-                  <p className="text-xs text-center text-stone-500 dark:text-stone-400">
-                    Sign in once so you can view, manage, or cancel your stay anytime.
-                  </p>
-                </div>
-              ) : (
+              <div className="space-y-3 pt-2">
                 <Button
                   type="submit"
                   size="lg"
@@ -538,7 +517,31 @@ export function BookingPage() {
                     ? t.booking.confirming
                     : t.booking.confirmButton}
                 </Button>
-              )}
+                {!user && (
+                  <>
+                    <Button
+                      type="button"
+                      size="lg"
+                      variant="gold"
+                      className="w-full"
+                      onClick={() => void signIn()}
+                    >
+                      <Lock className="h-4 w-4" />
+                      <span>
+                        {locale === 'ar'
+                          ? 'سجّل الدخول لحفظ الحجز في حسابك (اختياري)'
+                          : 'Sign in to keep this booking in your account (optional)'}
+                      </span>
+                    </Button>
+                    <SignInError locale={locale === 'ar' ? 'ar' : 'en'} />
+                    <p className="text-xs text-center text-stone-500 dark:text-stone-400">
+                      {locale === 'ar'
+                        ? 'الحجز بيتم بالإيميل والتليفون، والحساب اختياري لمتابعة الحجز.'
+                        : 'Booking works with your email and phone. An account only lets you manage it later.'}
+                    </p>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </aside>
