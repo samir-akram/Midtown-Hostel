@@ -25,6 +25,8 @@ import { AnimatedRoomCard } from '../../components/ui/room-card-motion.tsx';
 import { EDITORIAL_EASE, EditorialCard, EditorialReveal } from '../../components/ui/editorial-motion.tsx';
 import { SafeImage } from '../../components/layout/SafeImage.tsx';
 import { DowntownCairoMap } from './DowntownCairoMap.tsx';
+import { nightlyPriceUsd } from '../../lib/pricing.ts';
+import { buildWhatsAppUrl } from '../../lib/contact.ts';
 
 export function HomePage() {
   const { locale, currency, bookingDraft, updateBookingDraft, navigate } = useAppStore();
@@ -34,9 +36,7 @@ export function HomePage() {
   const t = getTranslations(locale);
 
   const featuredRooms = rooms.filter((r) => r.featured).slice(0, 4);
-  const whatsappUrl = `https://wa.me/${site.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-    'Hello New Midtown Cairo! I would like to check room availability.'
-  )}`;
+  const whatsappUrl = buildWhatsAppUrl(site.whatsappNumber, 'Hello New Midtown Cairo! I would like to check room availability.');
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,7 +220,7 @@ export function HomePage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {featuredRooms.map((room, index) => {
-            const nightly = room.basePriceUsd * (site.seasonalMultiplier || 1);
+            const nightly = nightlyPriceUsd(room.basePriceUsd, site.seasonalMultiplier);
             const roomTitle = locale === 'ar' ? room.nameAr : room.nameEn;
             return (
               <AnimatedRoomCard

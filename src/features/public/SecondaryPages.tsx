@@ -47,6 +47,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../componen
 import { EditorialCard, EditorialReveal } from '../../components/ui/editorial-motion.tsx';
 import { SafeImage } from '../../components/layout/SafeImage.tsx';
 import { DowntownCairoMap } from './DowntownCairoMap.tsx';
+import { buildWhatsAppUrl } from '../../lib/contact.ts';
 
 export function AmenitiesPage() {
   const { locale, navigate } = useAppStore();
@@ -688,7 +689,7 @@ export function LocationContactPage() {
     ]
       .filter(Boolean)
       .join('\n');
-    const waFallback = `https://wa.me/${site.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(waText)}`;
+    const waFallback = buildWhatsAppUrl(site.whatsappNumber, waText);
     try {
       const res = await fetch('/api/contact', {
         method: 'POST',
@@ -726,9 +727,7 @@ export function LocationContactPage() {
     }
   };
 
-  const whatsappUrl = `https://wa.me/${site.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-    'Hello New Midtown Cairo! I have a question regarding my stay.'
-  )}`;
+  const whatsappUrl = buildWhatsAppUrl(site.whatsappNumber, 'Hello New Midtown Cairo! I have a question regarding my stay.');
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 space-y-14">

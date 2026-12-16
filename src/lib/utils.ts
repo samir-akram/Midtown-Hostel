@@ -79,14 +79,3 @@ export function generateBookingRef(): string {
   return code;
 }
 
-export function sanitizeExternalUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.toString();
-    }
-    return '#';
-  } catch {
-    return '#';
-  }
-}

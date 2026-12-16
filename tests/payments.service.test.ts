@@ -1,8 +1,8 @@
 import { describe, expect, test, beforeEach, afterAll } from 'bun:test';
-import { createHmac } from 'node:crypto';
 import { XPayProvider } from '../server/payments/xpay.ts';
 import { MemoryPaymentStore } from '../server/payments/store.ts';
 import { handleWebhook, startCheckout } from '../server/payments/service.ts';
+import { buildSignatureHeader } from './helpers/sign.ts';
 
 const SECRET = 'whsec_test_local_only';
 const KEY = 'sk_test_local_only';
@@ -29,11 +29,6 @@ function makeStore() {
     paymentProvider: 'xpay',
   });
   return store;
-}
-
-function buildSignatureHeader(secret: string, rawBody: string, timestamp: number): string {
-  const v1 = createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
-  return `t=${timestamp},v1=${v1}`;
 }
 
 function signed(

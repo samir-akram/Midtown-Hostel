@@ -1,7 +1,7 @@
 import { describe, expect, test, beforeEach, afterAll } from 'bun:test';
-import { createHmac } from 'node:crypto';
 import { XPayProvider, computeSignature, parseSignatureHeader } from '../server/payments/xpay.ts';
 import { expectedChargeMinorUnits, toMinorUnits } from '../server/payments/provider.ts';
+import { buildSignatureHeader } from './helpers/sign.ts';
 
 const SECRET = 'whsec_test_local_only';
 const KEY = 'sk_test_local_only';
@@ -24,11 +24,6 @@ function eventBody(overrides: Record<string, unknown> = {}) {
     },
     ...overrides,
   });
-}
-
-function buildSignatureHeader(secret: string, rawBody: string, timestamp: number): string {
-  const v1 = createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
-  return `t=${timestamp},v1=${v1}`;
 }
 
 beforeEach(() => {

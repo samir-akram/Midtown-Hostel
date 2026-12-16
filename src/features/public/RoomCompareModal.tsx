@@ -22,6 +22,7 @@ import { CustomSelect } from '../../components/ui/select.tsx';
 import { Switch } from '../../components/ui/switch.tsx';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog.tsx';
 import { SafeImage } from '../../components/layout/SafeImage.tsx';
+import { nightlyPriceUsd } from '../../lib/pricing.ts';
 
 const AMENITY_AR_MAP: Record<string, string> = {
   AC: 'تكييف هواء مستقل',
@@ -389,7 +390,7 @@ export function RoomCompareModal() {
                 </th>
 
                 {selectedRooms.map((room, colIdx) => {
-                  const nightly = room.basePriceUsd * multiplier;
+                  const nightly = nightlyPriceUsd(room.basePriceUsd, multiplier);
                   const available =
                     room.status !== 'maintenance' &&
                     isRoomAvailableForRange(

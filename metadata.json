@@ -2,7 +2,5 @@
   "name": "New Midtown Cairo",
   "description": "Boutique hospitality, direct room reservations, and full hotel operations management for New Midtown in Downtown Cairo, Egypt.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": []
 }

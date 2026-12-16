@@ -23,6 +23,7 @@ import { formatMoney } from '../../lib/utils.ts';
 import { Button } from '../../components/ui/button.tsx';
 import { EDITORIAL_EASE, EditorialCard } from '../../components/ui/editorial-motion.tsx';
 import { SafeImage } from '../../components/layout/SafeImage.tsx';
+import { buildWhatsAppUrl } from '../../lib/contact.ts';
 
 export function CairoGuidePage() {
   const { locale, currency, bookingDraft, updateBookingDraft, navigate } = useAppStore();
@@ -107,9 +108,7 @@ export function CairoGuidePage() {
     },
   ];
 
-  const whatsappUrl = `https://wa.me/${site.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-    'Hello Mahmoud! I would like to arrange a Cairo tour or airport transfer during my stay.'
-  )}`;
+  const whatsappUrl = buildWhatsAppUrl(site.whatsappNumber, 'Hello Mahmoud! I would like to arrange a Cairo tour or airport transfer during my stay.');
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 space-y-14">

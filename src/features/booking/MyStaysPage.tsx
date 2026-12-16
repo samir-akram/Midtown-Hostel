@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../componen
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/switch.tsx';
 import { EditorialCard } from '../../components/ui/editorial-motion.tsx';
 import { Skeleton } from '../../components/ui/primitives.tsx';
+import { buildWhatsAppUrl } from '../../lib/contact.ts';
 
 export function MyStaysPage() {
   const { locale, currency, navigate } = useAppStore();
@@ -51,9 +52,10 @@ export function MyStaysPage() {
   });
 
   const makeWhatsAppForStay = (b: Booking) =>
-    `https://wa.me/${site.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+    buildWhatsAppUrl(
+      site.whatsappNumber,
       `Hello New Midtown Cairo! Regarding reservation ${b.bookingRef} (${b.checkIn} to ${b.checkOut}) for ${b.guestName}: `
-    )}`;
+    );
 
   return (
     <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 space-y-8">

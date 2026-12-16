@@ -21,6 +21,7 @@ import { Input, Textarea } from '../../components/ui/input.tsx';
 import { CustomSelect } from '../../components/ui/select.tsx';
 import { DatePicker } from '../../components/ui/date-picker.tsx';
 import { SafeImage } from '../../components/layout/SafeImage.tsx';
+import { nightlyPriceUsd } from '../../lib/pricing.ts';
 
 export function BookingPage() {
   const { locale, currency, bookingDraft, updateBookingDraft, navigate } = useAppStore();
@@ -157,7 +158,7 @@ export function BookingPage() {
   }
 
   const nightlyUsd = selectedRoom
-    ? selectedRoom.basePriceUsd * (site.seasonalMultiplier || 1)
+    ? nightlyPriceUsd(selectedRoom.basePriceUsd, site.seasonalMultiplier)
     : 0;
   const roomSubtotalUsd = nightlyUsd * Math.max(1, nights);
   const extrasSubtotalUsd = BOOKING_EXTRAS.filter((ex) =>
@@ -306,7 +307,7 @@ export function BookingPage() {
                 options={rooms.map((room) => ({
                   value: room.id,
                   label: `${locale === 'ar' ? room.nameAr : room.nameEn} — ${formatMoney(
-                    room.basePriceUsd * (site.seasonalMultiplier || 1),
+                    nightlyPriceUsd(room.basePriceUsd, site.seasonalMultiplier),
                     currency,
                     site.egpPerUsd,
                     locale
