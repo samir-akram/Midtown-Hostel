@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { requireFirebaseAuth, type AuthRequest } from '../middleware/security.ts';
+import { adminAuth, requireFirebaseAuth, type AuthRequest } from '../middleware/security.ts';
 import { getPaymentProvider, getPaymentStore } from '../payments/index.ts';
 import { handleWebhook, startCheckout } from '../payments/service.ts';
 
@@ -21,10 +21,45 @@ function siteBase(): string {
 }
 
 /** Open a hosted XPay checkout session. Amounts come from the booking document. */
-paymentsRouter.post('/checkout', requireFirebaseAuth, async (req: AuthRequest, res) => {
+/**
+ * Opening a checkout session.
+ *
+ * A guest who booked without an account has no token, so this route cannot demand one.
+ * It authorizes on the booking instead: a booking that belongs to a user still requires
+ * that user's token, and a guest booking (userId null, still unpaid) can be checked out
+ * by whoever holds its id.
+ */
+paymentsRouter.post('/checkout', async (req: AuthRequest, res) => {
   const parsed = checkoutSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    return;
+  }
+
+  const store = getPaymentStore();
+  const booking = await store.getBooking(parsed.data.bookingId);
+  if (!booking) {
+    res.status(404).json({ error: 'unknown_booking' });
+    return;
+  }
+  if (booking.userId) {
+    const header = req.headers.authorization;
+    if (!header?.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Unauthorized: Missing Bearer token' });
+      return;
+    }
+    try {
+      const decoded = await adminAuth.verifyIdToken(header.slice('Bearer '.length).trim());
+      if (decoded.uid !== booking.userId) {
+        res.status(403).json({ error: 'not_your_booking' });
+        return;
+      }
+    } catch {
+      res.status(401).json({ error: 'Unauthorized: Invalid token' });
+      return;
+    }
+  } else if (booking.paymentStatus === 'paid') {
+    res.status(409).json({ error: 'already_paid' });
     return;
   }
 

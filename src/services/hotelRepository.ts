@@ -150,138 +150,74 @@ export interface CreateBookingPayload {
   notes?: string;
 }
 
+/**
+ * Guest booking, written by the server.
+ *
+ * The browser no longer writes bookings or availability: the API validates the stay,
+ * prices it from the room document and claims the nights in one transaction. That is what
+ * lets a guest book without an account and stops two guests taking the same night.
+ */
 export async function createBookingAtomic(payload: CreateBookingPayload): Promise<Booking> {
-  const existingSlots = await fetchAvailability();
-  if (!isRoomAvailableForRange(payload.room.id, payload.checkIn, payload.checkOut, existingSlots)) {
-    throw new Error('This room is already booked for the selected dates. Please choose different dates or another room.');
-  }
+  const response = await fetch('/api/bookings', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      roomId: payload.room.id,
+      checkIn: payload.checkIn,
+      checkOut: payload.checkOut,
+      guestName: payload.guestName,
+      guestEmail: payload.guestEmail,
+      guestPhone: payload.guestPhone,
+      nationality: payload.nationality ?? '',
+      notes: payload.notes ?? '',
+      guestsCount: payload.guestsCount,
+      extras: payload.extras,
+    }),
+  });
 
-  const bookingId = generateSafeId('bkg');
-  const bookingRef = generateBookingRef();
-  const now = serverTimestamp();
-
-  const bookingDoc: Record<string, unknown> = {
-    id: bookingId,
-    bookingRef,
-    userId: payload.userId,
-    roomId: payload.room.id,
-    roomSlug: payload.room.slug,
-    roomName: payload.room.nameEn,
-    guestName: payload.guestName.slice(0, 120),
-    guestEmail: payload.guestEmail.slice(0, 180),
-    guestPhone: payload.guestPhone.slice(0, 40),
-    checkIn: payload.checkIn,
-    checkOut: payload.checkOut,
-    nights: payload.nights,
-    guestsCount: payload.guestsCount,
-    extras: payload.extras.slice(0, 10),
-    totalUsd: Math.max(1, Math.round(payload.totalUsd)),
-    status: 'pending',
-    paymentStatus: 'pay_at_property',
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  if (payload.nationality && payload.nationality.trim()) {
-    bookingDoc.nationality = payload.nationality.trim().slice(0, 80);
-  }
-  if (payload.notes && payload.notes.trim()) {
-    bookingDoc.notes = payload.notes.trim().slice(0, 1000);
-  }
-
-  // One availability document per night, keyed by room + date. Firestore rules treat a
-  // write to an existing document as an update, which only admins may perform, so a
-  // second booking for the same room-night fails the whole batch instead of silently
-  // double booking. The previous single random-id slot could not do this.
-  const nights = eachNight(payload.checkIn, payload.checkOut);
-  if (nights.length === 0) {
-    throw new Error('Please choose a check-out date after your check-in date.');
-  }
-
-  try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'bookings', bookingId), bookingDoc);
-    for (const night of nights) {
-      const nightId = `avail_${payload.room.id}_${night}`.slice(0, 128);
-      batch.set(doc(db, 'availability', nightId), {
-        id: nightId,
-        bookingId,
-        roomId: payload.room.id,
-        roomSlug: payload.room.slug,
-        checkIn: night,
-        checkOut: format(addDays(parseISO(night), 1), 'yyyy-MM-dd'),
-        status: 'pending',
-        userId: payload.userId,
-        createdAt: now,
-      });
-    }
-
-    // Ensure guest profile exists or updates phone/name safely
-    const guestRef = doc(db, 'guests', payload.userId);
-    const existingGuest = await getDoc(guestRef);
-    if (!existingGuest.exists()) {
-      const newGuest: Record<string, unknown> = {
-        uid: payload.userId,
-        fullName: payload.guestName.slice(0, 120),
-        email: payload.guestEmail.slice(0, 180),
-        phone: payload.guestPhone.slice(0, 40),
-        vipTier: 'standard',
-        totalStays: 0,
-        totalSpentUsd: 0,
-        createdAt: now,
-        updatedAt: now,
-      };
-      if (payload.nationality && payload.nationality.trim()) {
-        newGuest.nationality = payload.nationality.trim().slice(0, 80);
-      }
-      batch.set(guestRef, newGuest);
-    } else {
-      const patch: Record<string, unknown> = {
-        fullName: payload.guestName.slice(0, 120),
-        phone: payload.guestPhone.slice(0, 40),
-        updatedAt: now,
-      };
-      if (payload.nationality && payload.nationality.trim()) {
-        patch.nationality = payload.nationality.trim().slice(0, 80);
-      }
-      batch.update(guestRef, patch);
-    }
-
-    await batch.commit();
-    return {
-      ...(bookingDoc as unknown as Booking),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/insufficient permissions|already exists/i.test(message)) {
+  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    if (response.status === 409) {
       throw new Error(
         'Those nights were just taken for this room. Please choose different dates or another room.'
       );
     }
-    console.error('Booking write failed.', error);
+    if (response.status === 400) {
+      throw new Error(String(body.message ?? 'Please check the dates and guest details.'));
+    }
     throw new Error('We could not save your reservation. Please try again or contact reception.');
   }
+
+  const now = new Date().toISOString();
+  return {
+    id: String(body.bookingId),
+    bookingRef: String(body.bookingRef),
+    userId: payload.userId,
+    roomId: payload.room.id,
+    roomSlug: payload.room.slug,
+    roomName: payload.room.nameEn,
+    guestName: payload.guestName,
+    guestEmail: payload.guestEmail,
+    guestPhone: payload.guestPhone,
+    checkIn: payload.checkIn,
+    checkOut: payload.checkOut,
+    nights: Number(body.nights ?? payload.nights),
+    guestsCount: payload.guestsCount,
+    extras: payload.extras,
+    totalUsd: Number(body.totalUsd ?? payload.totalUsd),
+    status: 'pending',
+    paymentStatus: 'unpaid',
+    createdAt: now,
+    updatedAt: now,
+  } as unknown as Booking;
 }
 
 export async function cancelGuestBooking(bookingId: string): Promise<void> {
-  try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'bookings', bookingId), {
-      status: 'cancelled',
-      updatedAt: serverTimestamp(),
-    });
-    const slotQ = query(
-      collection(db, 'availability'),
-      where('bookingId', '==', bookingId),
-      limit(5)
-    );
-    const slotSnap = await getDocs(slotQ);
-    slotSnap.docs.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `bookings/${bookingId}`);
+  const response = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+    method: 'POST',
+  });
+  if (!response.ok) {
+    throw new Error('We could not cancel that reservation. Please contact reception.');
   }
 }
 

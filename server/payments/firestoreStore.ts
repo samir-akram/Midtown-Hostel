@@ -93,6 +93,20 @@ export class FirestorePaymentStore implements PaymentStore {
       lastPaymentFailure: input.reason,
       updatedAt: FieldValue.serverTimestamp(),
     });
+    // A failed payment must put the nights back on sale without anyone editing Firestore
+    // by hand. The booking stays as a record of the attempt; only its holds are released.
+    const booking = await this.bookings.doc(input.bookingId).get();
+    const slotIds: string[] = Array.isArray(booking.get('nightSlotIds'))
+      ? booking.get('nightSlotIds')
+      : [];
+    if (slotIds.length === 0) return;
+    const batch = adminDb.batch();
+    for (const id of slotIds) {
+      const slot = adminDb.collection('availability').doc(id);
+      const snap = await slot.get();
+      if (snap.exists && snap.get('bookingId') === input.bookingId) batch.delete(slot);
+    }
+    await batch.commit();
   }
 
   async markAmountMismatch(input: {
