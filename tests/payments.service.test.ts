@@ -265,6 +265,23 @@ describe('starting a checkout', () => {
     expect((await store.getBooking('bkg_1'))?.paymentSessionId).toBe(String(result.body.sessionId));
   });
 
+  test('does not create a second hosted checkout while one is already open', async () => {
+    const store = makeStore();
+    const input = {
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
+      store,
+      bookingId: 'bkg_1',
+      userId: 'uid_guest',
+      returnUrl: 'https://example.test/?payment=return#my-stays',
+      cancelUrl: 'https://example.test/?payment=cancelled#my-stays',
+    };
+    const first = await startCheckout(input);
+    const second = await startCheckout(input);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(409);
+    expect(second.body).toMatchObject({ error: 'checkout_already_open' });
+  });
+
   test('refuses another guest\'s booking', async () => {
     const store = makeStore();
     const result = await startCheckout({
