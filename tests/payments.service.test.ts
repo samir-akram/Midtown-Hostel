@@ -31,6 +31,22 @@ function makeStore() {
   return store;
 }
 
+/**
+ * A booking with no checkout open yet. makeStore() deliberately holds an open session
+ * because the webhook tests need one, and the store now refuses to open a second
+ * checkout on the same booking, so the "start a checkout" tests need their own fixture.
+ */
+function storeReadyForCheckout() {
+  const store = makeStore();
+  const booking = store.bookings.get('bkg_1');
+  if (booking) {
+    booking.paymentStatus = 'pending';
+    booking.paymentSessionId = undefined;
+    booking.paymentProvider = undefined;
+  }
+  return store;
+}
+
 function signed(
   body: Record<string, unknown>,
   options: { secret?: string; timestamp?: number } = {}
@@ -249,7 +265,7 @@ describe('webhook flow', () => {
 
 describe('starting a checkout', () => {
   test('amounts come from the booking, not the request', async () => {
-    const store = makeStore();
+    const store = storeReadyForCheckout();
     const result = await startCheckout({
       provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
