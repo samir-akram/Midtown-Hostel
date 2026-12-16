@@ -1,11 +1,20 @@
 import { describe, expect, test, beforeEach, afterAll } from 'bun:test';
-import { SandboxPaymentProvider, buildSignatureHeader } from '../server/payments/sandbox.ts';
+import { createHmac } from 'node:crypto';
+import { XPayProvider } from '../server/payments/xpay.ts';
 import { MemoryPaymentStore } from '../server/payments/store.ts';
 import { handleWebhook, startCheckout } from '../server/payments/service.ts';
 
 const SECRET = 'whsec_test_local_only';
-const ORIGINAL_SECRET = process.env.PAYMENTS_SANDBOX_SECRET;
+const KEY = 'sk_test_local_only';
+const ORIGINAL_SECRET = process.env.XPAY_WEBHOOK_SECRET;
+const ORIGINAL_KEY = process.env.XPAY_SECRET_KEY;
 const NOW = 1730000000;
+
+const fakeFetch = (async () =>
+  new Response(JSON.stringify({ id: 'cs_test_stub', url: 'https://checkout.xpay.app/c/cs_test_stub' }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })) as unknown as typeof fetch;
 
 function makeStore() {
   const store = new MemoryPaymentStore();
@@ -16,10 +25,15 @@ function makeStore() {
     totalUsd: 130,
     status: 'pending',
     paymentStatus: 'awaiting_payment',
-    paymentSessionId: 'cs_sandbox_1',
-    paymentProvider: 'sandbox',
+    paymentSessionId: 'cs_test_1',
+    paymentProvider: 'xpay',
   });
   return store;
+}
+
+function buildSignatureHeader(secret: string, rawBody: string, timestamp: number): string {
+  const v1 = createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
+  return `t=${timestamp},v1=${v1}`;
 }
 
 function signed(
@@ -28,18 +42,19 @@ function signed(
 ) {
   const rawBody = JSON.stringify(body);
   const header = buildSignatureHeader(options.secret ?? SECRET, rawBody, options.timestamp ?? NOW);
-  return { rawBody, headers: { 'x-sandbox-signature': header } };
+  return { rawBody, headers: { 'xpay-signature': header } };
 }
 
 function completedEvent(overrides: { id?: string; amount?: number; bookingId?: string } = {}) {
   return {
     id: overrides.id ?? 'evt_1',
-    type: 'payment.completed',
+    type: 'checkout.session.completed',
     livemode: false,
     data: {
       object: {
-        id: 'cs_sandbox_1',
-        amount: overrides.amount ?? 650000,
+        id: 'cs_test_1',
+        paymentStatus: 'paid',
+        amountTotal: overrides.amount ?? 650000,
         currency: 'EGP',
         metadata: {
           bookingId: overrides.bookingId ?? 'bkg_1',
@@ -51,12 +66,15 @@ function completedEvent(overrides: { id?: string; amount?: number; bookingId?: s
 }
 
 beforeEach(() => {
-  process.env.PAYMENTS_SANDBOX_SECRET = SECRET;
+  process.env.XPAY_WEBHOOK_SECRET = SECRET;
+  process.env.XPAY_SECRET_KEY = KEY;
 });
 
 afterAll(() => {
-  if (ORIGINAL_SECRET === undefined) delete process.env.PAYMENTS_SANDBOX_SECRET;
-  else process.env.PAYMENTS_SANDBOX_SECRET = ORIGINAL_SECRET;
+  if (ORIGINAL_SECRET === undefined) delete process.env.XPAY_WEBHOOK_SECRET;
+  else process.env.XPAY_WEBHOOK_SECRET = ORIGINAL_SECRET;
+  if (ORIGINAL_KEY === undefined) delete process.env.XPAY_SECRET_KEY;
+  else process.env.XPAY_SECRET_KEY = ORIGINAL_KEY;
 });
 
 describe('webhook flow', () => {
@@ -64,7 +82,7 @@ describe('webhook flow', () => {
     const store = makeStore();
     const { rawBody, headers } = signed(completedEvent());
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -82,7 +100,7 @@ describe('webhook flow', () => {
     const store = makeStore();
     const { rawBody, headers } = signed(completedEvent(), { secret: 'wrong-secret' });
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -100,7 +118,7 @@ describe('webhook flow', () => {
     const store = makeStore();
     const { rawBody, headers } = signed(completedEvent(), { timestamp: NOW - 600 });
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -116,7 +134,7 @@ describe('webhook flow', () => {
     const store = makeStore();
     const { rawBody, headers } = signed(completedEvent({ amount: 100 }));
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -134,7 +152,7 @@ describe('webhook flow', () => {
     const store = makeStore();
     const { rawBody, headers } = signed(completedEvent({ bookingId: 'bkg_missing' }));
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -148,7 +166,7 @@ describe('webhook flow', () => {
   test('a replayed event id is a no-op the second time', async () => {
     const store = makeStore();
     const first = signed(completedEvent({ id: 'evt_replay' }));
-    const provider = new SandboxPaymentProvider();
+    const provider = new XPayProvider();
 
     const one = await handleWebhook({ provider, store, ...first, nowSeconds: NOW });
     expect(one.status).toBe(200);
@@ -162,11 +180,11 @@ describe('webhook flow', () => {
   });
 
   test('fails closed with 503 when no secret is configured', async () => {
-    delete process.env.PAYMENTS_SANDBOX_SECRET;
+    delete process.env.XPAY_WEBHOOK_SECRET;
     const store = makeStore();
     const { rawBody, headers } = signed(completedEvent());
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -182,10 +200,10 @@ describe('webhook flow', () => {
     const store = makeStore();
     const body = completedEvent();
     // Same booking, different session id.
-    (body.data.object as { id: string }).id = 'cs_sandbox_other';
+    (body.data.object as { id: string }).id = 'cs_test_other';
     const { rawBody, headers } = signed(body);
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -201,7 +219,7 @@ describe('webhook flow', () => {
     const body = { ...completedEvent(), livemode: true };
     const { rawBody, headers } = signed(body);
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -214,10 +232,10 @@ describe('webhook flow', () => {
 
   test('a failed payment marks the booking failed, not paid', async () => {
     const store = makeStore();
-    const body = { ...completedEvent(), type: 'payment.failed' };
+    const body = { ...completedEvent(), type: 'checkout.session.async_payment_failed' };
     const { rawBody, headers } = signed(body);
     const result = await handleWebhook({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       headers,
       rawBody,
@@ -236,7 +254,7 @@ describe('starting a checkout', () => {
   test('amounts come from the booking, not the request', async () => {
     const store = makeStore();
     const result = await startCheckout({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       bookingId: 'bkg_1',
       userId: 'uid_guest',
@@ -246,14 +264,14 @@ describe('starting a checkout', () => {
 
     expect(result.status).toBe(200);
     expect(result.body.amountMinorUnits).toBe(650000);
-    expect(String(result.body.sessionId)).toStartWith('cs_sandbox_');
+    expect(String(result.body.sessionId)).toStartWith('cs_');
     expect((await store.getBooking('bkg_1'))?.paymentSessionId).toBe(String(result.body.sessionId));
   });
 
   test('refuses another guest\'s booking', async () => {
     const store = makeStore();
     const result = await startCheckout({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       bookingId: 'bkg_1',
       userId: 'uid_someone_else',
@@ -266,7 +284,7 @@ describe('starting a checkout', () => {
   test('refuses an unknown booking', async () => {
     const store = makeStore();
     const result = await startCheckout({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       bookingId: 'bkg_missing',
       userId: 'uid_guest',
@@ -277,10 +295,10 @@ describe('starting a checkout', () => {
   });
 
   test('refuses when payments are not configured', async () => {
-    delete process.env.PAYMENTS_SANDBOX_SECRET;
+    delete process.env.XPAY_WEBHOOK_SECRET;
     const store = makeStore();
     const result = await startCheckout({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       bookingId: 'bkg_1',
       userId: 'uid_guest',
@@ -296,7 +314,7 @@ describe('starting a checkout', () => {
     const booking = store.bookings.get('bkg_1');
     if (booking) booking.paymentStatus = 'paid';
     const result = await startCheckout({
-      provider: new SandboxPaymentProvider(),
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
       bookingId: 'bkg_1',
       userId: 'uid_guest',

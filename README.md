@@ -58,6 +58,9 @@ falls back to WhatsApp there.
 - `GET /api/hotel-info`
 - `POST /api/bookings/quote` — `{ roomId, checkIn, checkOut, extras[] }`
 - `POST /api/contact`
+- `POST /api/payments/checkout` — requires a Firebase ID token; opens a hosted XPay session
+- `POST /api/payments/webhook` — XPay callback; signature-verified, no auth header
+- `GET /api/payments/status/:sessionId` — payment state for the guest's return page
 - `GET /api/auth/session` — requires a Firebase ID token
 - `GET /api/docs` — Swagger UI (development only in the client links)
 
@@ -68,6 +71,19 @@ falls back to WhatsApp there.
 - If you host the Express server, set `PORT` (the server honours it now) and
   provide Firebase Admin credentials for `/api/auth/session`.
 - `EGP_PER_USD` controls the EGP quote returned by the API.
+
+## Payments
+
+XPay hosted checkout, test mode. The server creates the session with `XPAY_SECRET_KEY`
+(never the browser), and a booking only becomes paid when a callback with a valid
+`XPay-Signature` arrives at `POST /api/payments/webhook` and its amount matches the
+booking's own total. `XPAY_WEBHOOK_SECRET` is the signing secret of the registered
+endpoint; with it unset the flow fails closed.
+
+Register the endpoint in the XPay dashboard (Developer -> Webhooks) for
+`https://<your-domain>/api/payments/webhook`, and subscribe to
+`checkout.session.completed` - that is the event that settles a booking.
+`checkout.session.async_payment_failed` and `checkout.session.expired` are also handled.
 
 ## Known gaps
 

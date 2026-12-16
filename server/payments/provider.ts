@@ -1,11 +1,10 @@
 /**
  * Payment provider boundary.
  *
- * The flow below is deliberately vendor-free: a server-side create-session call, a
- * hosted page the guest pays on, and a raw-body webhook whose signature is verified
- * before anything is trusted. A real provider (Stripe, XPay, Paymob, whatever is chosen)
- * implements this interface and is registered in `getPaymentProvider`; nothing in the
- * routes, the reconciliation or the tests has to change when it is swapped in.
+ * A server-side create-session call, a hosted page the guest pays on, and a raw-body
+ * webhook whose signature is verified before anything is trusted. XPay implements this
+ * interface in xpay.ts; the routes, the reconciliation and the tests know nothing about
+ * XPay beyond that.
  */
 
 export interface CheckoutRequest {
