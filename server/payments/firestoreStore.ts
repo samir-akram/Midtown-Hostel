@@ -196,10 +196,8 @@ export class FirestorePaymentStore implements PaymentStore {
   }
 
   async listAwaitingPayment(limit: number): Promise<BookingRecord[]> {
-    const snapshot = await this.bookings.where('paymentStatus', '==', 'awaiting_payment').limit(limit).get();
-    return snapshot.docs
-      .map((document) => this.toRecord(document.id, document.data()))
-      .sort((a, b) => String(a.updatedAtIso ?? '').localeCompare(String(b.updatedAtIso ?? '')));
+    const snapshot = await this.bookings.where('paymentStatus', '==', 'awaiting_payment').orderBy('updatedAt', 'asc').limit(limit).get();
+    return snapshot.docs.map((document) => this.toRecord(document.id, document.data()));
   }
 
   async claimEvent(input: { eventId: string; type: PaymentEventType; bookingId: string }): Promise<boolean> {
