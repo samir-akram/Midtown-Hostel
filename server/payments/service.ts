@@ -153,8 +153,11 @@ export async function startCheckout(input: StartCheckoutInput): Promise<StartChe
   if (booking.paymentStatus === 'paid') {
     return { status: 409, body: { error: 'already_paid' } };
   }
-  if (booking.status === 'cancelled') {
-    return { status: 409, body: { error: 'booking_cancelled' } };
+  if (booking.status !== 'pending') {
+    return { status: 409, body: { error: 'booking_not_payable' } };
+  }
+  if (booking.paymentStatus === 'awaiting_payment' && booking.paymentSessionId) {
+    return { status: 409, body: { error: 'checkout_already_open' } };
   }
 
   const context = await store.getChargeContext();
