@@ -212,6 +212,28 @@ export async function createBookingAtomic(payload: CreateBookingPayload): Promis
   } as unknown as Booking;
 }
 
+/**
+ * Start the hosted payment for a booking and return the page to send the guest to.
+ *
+ * The server owns the amount: it reads the booking's own total and opens the XPay session
+ * itself, so the browser cannot ask to pay less than the stay costs.
+ */
+export async function startBookingPayment(bookingId: string): Promise<string> {
+  const response = await fetch('/api/payments/checkout', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ bookingId }),
+  });
+  const body = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (!response.ok || !body.url) {
+    if (body.error === 'already_paid') {
+      throw new Error('This booking is already paid.');
+    }
+    throw new Error('The payment page could not be opened. Please try again or contact reception.');
+  }
+  return body.url;
+}
+
 export async function cancelGuestBooking(bookingId: string): Promise<void> {
   const response = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, {
     method: 'POST',

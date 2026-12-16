@@ -16,6 +16,7 @@ import { BOOKING_EXTRAS, DEFAULT_SITE_CONTENT } from '../../data/seedCatalog.ts'
 import { bookingFormSchema, type Booking, type BookingFormValues } from '../../domain/types.ts';
 import { getTranslations } from '../../i18n/translations.ts';
 import { calculateNights, cn, formatMoney, isRoomAvailableForRange } from '../../lib/utils.ts';
+import { startBookingPayment } from '../../services/hotelRepository.ts';
 import { SignInError } from '../../components/ui/sign-in-error.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { Input, Textarea } from '../../components/ui/input.tsx';
@@ -146,7 +147,26 @@ export function BookingPage() {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <Button type="button" onClick={() => navigate('my-stays')}>
+            <Button
+              type="button"
+              onClick={async () => {
+                try {
+                  const url = await startBookingPayment(confirmedBooking.id);
+                  window.location.href = url;
+                } catch (error) {
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : locale === 'ar'
+                        ? 'تعذر فتح صفحة الدفع'
+                        : 'The payment page could not be opened'
+                  );
+                }
+              }}
+            >
+              {locale === 'ar' ? 'ادفع الآن' : 'Pay now'}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => navigate('my-stays')}>
               {t.nav.myStays}
             </Button>
             <Button type="button" variant="outline" onClick={() => navigate('home')}>
