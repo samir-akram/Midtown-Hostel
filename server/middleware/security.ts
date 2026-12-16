@@ -3,7 +3,10 @@ import { initializeApp, getApps, getApp, cert } from 'firebase-admin/app';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import rateLimit from 'express-rate-limit';
-import firebaseConfig from '../../firebase-applet-config.json';
+// Vercel runs this file as ESM on Node, which refuses a bare JSON import without an
+// import attribute: without it the function dies at load with
+// ERR_IMPORT_ATTRIBUTE_MISSING before Express ever handles a request.
+import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
 
 function adminCredential() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
