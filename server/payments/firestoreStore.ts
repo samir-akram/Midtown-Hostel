@@ -66,11 +66,27 @@ export class FirestorePaymentStore implements PaymentStore {
     provider: string;
     sessionId: string;
   }): Promise<void> {
-    await this.bookings.doc(input.bookingId).update({
-      paymentSessionId: input.sessionId,
-      paymentProvider: input.provider,
-      paymentStatus: 'awaiting_payment',
-      updatedAt: FieldValue.serverTimestamp(),
+    const bookingRef = this.bookings.doc(input.bookingId);
+    await adminDb.runTransaction(async (tx) => {
+      const booking = await tx.get(bookingRef);
+      if (!booking.exists) throw new Error('unknown_booking');
+      const data = booking.data() ?? {};
+      if (
+        data.status !== 'pending' ||
+        data.paymentStatus === 'paid' ||
+        data.paymentStatus === 'cancelled' ||
+        data.status === 'cancelled' ||
+        data.status === 'confirmed'
+      ) throw new Error('terminal_booking');
+      if (data.paymentStatus === 'awaiting_payment' && data.paymentSessionId) {
+        throw new Error('checkout_already_open');
+      }
+      tx.update(bookingRef, {
+        paymentSessionId: input.sessionId,
+        paymentProvider: input.provider,
+        paymentStatus: 'awaiting_payment',
+        updatedAt: FieldValue.serverTimestamp(),
+      });
     });
   }
 
