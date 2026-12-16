@@ -140,7 +140,7 @@ describe('webhook flow', () => {
     expect(result.body).toMatchObject({ error: 'amount_mismatch', expectedMinorUnits: 650000 });
     const booking = await store.getBooking('bkg_1');
     expect(booking?.paymentStatus).toBe('amount_mismatch');
-    expect(booking?.status).toBe('pending');
+    expect(booking?.status).toBe('cancelled');
   });
 
   test('an unknown booking is refused', async () => {
