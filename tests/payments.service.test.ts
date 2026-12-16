@@ -282,7 +282,9 @@ describe('starting a checkout', () => {
   });
 
   test('does not create a second hosted checkout while one is already open', async () => {
-    const store = makeStore();
+    // The fixture has to start with no open session, otherwise the first call below is
+    // the one that gets refused and the test proves nothing.
+    const store = storeReadyForCheckout();
     const input = {
       provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
