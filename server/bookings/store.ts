@@ -40,6 +40,18 @@ export interface BookingDraft {
   nightSlotIds: string[];
 }
 
+export interface GuestBookingSummary {
+  bookingId: string;
+  bookingRef: string;
+  roomName: string;
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  totalUsd: number;
+  status: string;
+  paymentStatus: string;
+}
+
 export interface BookingStore {
   getRoom(roomId: string): Promise<RoomRate | null>;
   getChargeSettings(): Promise<ChargeSettings>;
@@ -68,4 +80,12 @@ export interface BookingStore {
   /** Release the nights a booking holds. Safe to call twice. */
   releaseNights(bookingId: string): Promise<{ released: number; status: string } | null>;
   getBooking(bookingId: string): Promise<{ id: string; userId: string | null; status: string } | null>;
+  /**
+   * A guest's own booking, found by its reference plus the email it was booked with.
+   * Both have to match: a reference alone is short and guessable.
+   */
+  findBookingForGuest(input: {
+    bookingRef: string;
+    email: string;
+  }): Promise<GuestBookingSummary | null>;
 }

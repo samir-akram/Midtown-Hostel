@@ -267,6 +267,34 @@ async function authHeader(): Promise<Record<string, string>> {
   return { authorization: `Bearer ${await current.getIdToken()}` };
 }
 
+export interface GuestBookingLookup {
+  bookingId: string;
+  bookingRef: string;
+  roomName: string;
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  totalUsd: number;
+  status: string;
+  paymentStatus: string;
+}
+
+/** Find a booking made without an account, using its reference and the email it was booked with. */
+export async function lookupGuestBooking(input: {
+  bookingRef: string;
+  email: string;
+}): Promise<GuestBookingLookup | null> {
+  const response = await fetch('/api/bookings/lookup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (response.status === 404) return null;
+  const body = (await response.json().catch(() => ({}))) as GuestBookingLookup & { error?: string };
+  if (!response.ok) throw new Error(body.error ?? 'The booking could not be looked up.');
+  return body;
+}
+
 export async function startBookingPayment(bookingId: string): Promise<string> {
   const response = await fetch('/api/payments/checkout', {
     method: 'POST',

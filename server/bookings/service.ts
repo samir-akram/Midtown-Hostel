@@ -159,6 +159,24 @@ export async function createGuestBooking(
   };
 }
 
+/** A guest looks up their own booking without an account. */
+export async function lookupGuestBooking(
+  store: BookingStore,
+  input: { bookingRef: string; email: string }
+): Promise<BookingResult> {
+  const ref = input.bookingRef.trim().toUpperCase();
+  const email = input.email.trim().toLowerCase();
+  if (!ref || !email) {
+    return { status: 400, body: { error: 'invalid_request' } };
+  }
+  const booking = await store.findBookingForGuest({ bookingRef: ref, email });
+  if (!booking) {
+    // Same answer whether the reference is wrong or the email does not match it.
+    return { status: 404, body: { error: 'not_found' } };
+  }
+  return { status: 200, body: { ...booking } };
+}
+
 export async function blockRoomNights(
   store: BookingStore,
   input: { roomId: string; from: string; to: string; reason?: string }

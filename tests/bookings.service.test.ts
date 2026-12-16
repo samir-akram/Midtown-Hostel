@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { blockRoomNights, cancelBooking, createGuestBooking, nightsBetween, priceStay, releaseRoomNights } from '../server/bookings/service.ts';
+import { blockRoomNights, cancelBooking, createGuestBooking, lookupGuestBooking, nightsBetween, priceStay, releaseRoomNights } from '../server/bookings/service.ts';
 import type { BookingDraft, BookingStore, ChargeSettings, RoomRate } from '../server/bookings/store.ts';
 
 /**
@@ -68,6 +68,27 @@ class MemoryStore implements BookingStore {
     });
     booking.status = 'cancelled';
     return { released, status: 'cancelled' };
+  }
+  async findBookingForGuest(input: { bookingRef: string; email: string }) {
+    for (const [id, booking] of this.bookings) {
+      if (
+        booking.bookingRef.toUpperCase() === input.bookingRef.toUpperCase() &&
+        booking.guestEmail.toLowerCase() === input.email.toLowerCase()
+      ) {
+        return {
+          bookingId: id,
+          bookingRef: booking.bookingRef,
+          roomName: booking.roomName,
+          checkIn: booking.checkIn,
+          checkOut: booking.checkOut,
+          nights: booking.nights,
+          totalUsd: booking.totalUsd,
+          status: booking.status,
+          paymentStatus: 'unpaid',
+        };
+      }
+    }
+    return null;
   }
   async getBooking(bookingId: string) {
     const booking = this.bookings.get(bookingId);
@@ -154,6 +175,37 @@ describe('guest booking without an account', () => {
     const store = new MemoryStore();
     const result = await cancelBooking(store, 'bkg_missing');
     expect(result.status).toBe(404);
+  });
+});
+
+describe('a guest finds their booking again', () => {
+  test('the reference plus the email returns the booking', async () => {
+    const store = new MemoryStore();
+    const created = await createGuestBooking(store, stay, NOW);
+    const found = await lookupGuestBooking(store, {
+      bookingRef: String(created.body.bookingRef).toLowerCase(),
+      email: 'Nadia@Example.com',
+    });
+    expect(found.status).toBe(200);
+    expect(found.body.bookingId).toBe(created.body.bookingId);
+    expect(found.body.totalUsd).toBe(162);
+  });
+
+  test('the right reference with a different email finds nothing', async () => {
+    const store = new MemoryStore();
+    const created = await createGuestBooking(store, stay, NOW);
+    const found = await lookupGuestBooking(store, {
+      bookingRef: String(created.body.bookingRef),
+      email: 'someone-else@example.com',
+    });
+    expect(found.status).toBe(404);
+    expect(found.body).toEqual({ error: 'not_found' });
+  });
+
+  test('an unknown reference is the same 404, so references cannot be probed', async () => {
+    const store = new MemoryStore();
+    const found = await lookupGuestBooking(store, { bookingRef: 'NM-202612-ZZZZ', email: 'a@b.com' });
+    expect(found.status).toBe(404);
   });
 });
 

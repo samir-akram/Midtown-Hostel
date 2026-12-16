@@ -14,6 +14,8 @@ import { Tabs, TabsList, TabsTrigger } from '../../components/ui/switch.tsx';
 import { EditorialCard } from '../../components/ui/editorial-motion.tsx';
 import { Skeleton } from '../../components/ui/primitives.tsx';
 import { buildWhatsAppUrl } from '../../lib/contact.ts';
+import { lookupGuestBooking, startBookingPayment, type GuestBookingLookup } from '../../services/hotelRepository.ts';
+import { Input } from '../../components/ui/input.tsx';
 
 export function MyStaysPage() {
   const { locale, currency, navigate } = useAppStore();
@@ -24,6 +26,10 @@ export function MyStaysPage() {
   const cancelBooking = useCancelBooking();
 
   const [tab, setTab] = useState<'all' | 'upcoming' | 'past' | 'cancelled'>('all');
+  const [lookupRef, setLookupRef] = useState('');
+  const [lookupEmail, setLookupEmail] = useState('');
+  const [found, setFound] = useState<GuestBookingLookup | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
   const [selectedStay, setSelectedStay] = useState<Booking | null>(null);
 
   if (!user) {
@@ -42,6 +48,98 @@ export function MyStaysPage() {
           <span>{isAr ? 'تسجيل الدخول بجوجل' : 'Sign in with Google'}</span>
         </Button>
         <SignInError locale={isAr ? 'ar' : 'en'} />
+
+        <div className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 text-left space-y-3">
+          <h2 className="font-semibold text-base">
+            {isAr ? 'حجزت من غير حساب؟' : 'Booked without an account?'}
+          </h2>
+          <p className="text-sm text-stone-600 dark:text-stone-400">
+            {isAr
+              ? 'اكتب رقم الحجز والإيميل اللي حجزت بيه وهتلاقي حجزك وتقدر تدفع.'
+              : 'Enter your booking reference and the email you booked with to find it and pay.'}
+          </p>
+          <form
+            className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setLookupBusy(true);
+              setFound(null);
+              try {
+                const result = await lookupGuestBooking({ bookingRef: lookupRef, email: lookupEmail });
+                if (!result) {
+                  toast.error(
+                    isAr
+                      ? 'مفيش حجز بالرقم والإيميل دول'
+                      : 'No booking matches that reference and email.'
+                  );
+                } else {
+                  setFound(result);
+                }
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : 'Lookup failed');
+              } finally {
+                setLookupBusy(false);
+              }
+            }}
+          >
+            <div>
+              <label className="block text-xs font-medium mb-1" htmlFor="lookup-ref">
+                {isAr ? 'رقم الحجز' : 'Booking reference'}
+              </label>
+              <Input
+                id="lookup-ref"
+                value={lookupRef}
+                onChange={(e) => setLookupRef(e.target.value)}
+                placeholder="NM-202612-QF0A"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1" htmlFor="lookup-email">
+                {isAr ? 'الإيميل' : 'Email'}
+              </label>
+              <Input
+                id="lookup-email"
+                type="email"
+                value={lookupEmail}
+                onChange={(e) => setLookupEmail(e.target.value)}
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+            <Button type="submit" disabled={lookupBusy}>
+              {lookupBusy ? '…' : isAr ? 'ابحث' : 'Find booking'}
+            </Button>
+          </form>
+
+          {found && (
+            <div className="rounded-lg border border-stone-200 dark:border-[#223238] p-4 space-y-2 text-sm">
+              <p className="font-mono-tabular font-semibold">{found.bookingRef}</p>
+              <p>
+                {found.roomName} · {found.checkIn} → {found.checkOut} ({found.nights}{' '}
+                {isAr ? 'ليالي' : 'nights'})
+              </p>
+              <p>
+                {formatMoney(found.totalUsd, currency, site.egpPerUsd, locale)} ·{' '}
+                <span className="capitalize">{found.paymentStatus}</span>
+              </p>
+              {found.paymentStatus !== 'paid' && found.status !== 'cancelled' && (
+                <Button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      window.location.href = await startBookingPayment(found.bookingId);
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : 'Payment failed');
+                    }
+                  }}
+                >
+                  {isAr ? 'ادفع الآن' : 'Pay now'}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     );
   }

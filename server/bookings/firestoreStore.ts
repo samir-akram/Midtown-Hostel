@@ -88,6 +88,29 @@ export class FirestoreBookingStore implements BookingStore {
     }
   }
 
+  async findBookingForGuest(input: { bookingRef: string; email: string }) {
+    const snap = await this.bookings
+      .where('bookingRef', '==', input.bookingRef)
+      .limit(5)
+      .get();
+    const match = snap.docs.find(
+      (doc) => String(doc.get('guestEmail') ?? '').toLowerCase() === input.email
+    );
+    if (!match) return null;
+    const data = match.data();
+    return {
+      bookingId: match.id,
+      bookingRef: String(data.bookingRef ?? ''),
+      roomName: String(data.roomName ?? ''),
+      checkIn: String(data.checkIn ?? ''),
+      checkOut: String(data.checkOut ?? ''),
+      nights: Number(data.nights ?? 0),
+      totalUsd: Number(data.totalUsd ?? 0),
+      status: String(data.status ?? 'pending'),
+      paymentStatus: String(data.paymentStatus ?? 'unpaid'),
+    };
+  }
+
   async blockNights(input: {
     roomId: string;
     dates: string[];

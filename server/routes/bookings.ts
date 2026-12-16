@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { adminDb, requireFirebaseAuth, type AuthRequest } from '../middleware/security.ts';
 import { firestoreBookingStore } from '../bookings/firestoreStore.ts';
-import { blockRoomNights, cancelBooking, createGuestBooking, releaseRoomNights } from '../bookings/service.ts';
+import { blockRoomNights, cancelBooking, createGuestBooking, lookupGuestBooking, releaseRoomNights } from '../bookings/service.ts';
 
 /**
  * Guest booking.
@@ -49,6 +49,22 @@ bookingsRouter.post('/', async (req, res) => {
     console.error('Guest booking failed', error);
     res.status(502).json({ error: 'booking_unavailable' });
   }
+});
+
+const lookupSchema = z.object({
+  bookingRef: z.string().trim().min(3).max(40),
+  email: z.string().trim().email().max(180),
+});
+
+/** A guest finds their own booking again with the reference and the email they booked with. */
+bookingsRouter.post('/lookup', async (req, res) => {
+  const parsed = lookupSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    return;
+  }
+  const result = await lookupGuestBooking(firestoreBookingStore, parsed.data);
+  res.status(result.status).json(result.body);
 });
 
 bookingsRouter.post('/:bookingId/cancel', requireFirebaseAuth, async (req: AuthRequest, res) => {
