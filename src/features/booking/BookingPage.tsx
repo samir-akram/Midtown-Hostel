@@ -189,8 +189,8 @@ export function BookingPage() {
 
   const onSubmit = async (values: BookingFormValues) => {
     if (!selectedRoom) return;
-    // No account needed: the API creates the booking and the guest is contacted by email
-    // and phone. Signing in only links the booking to an account so it shows in My Stays.
+    // No account is required: the API creates the booking using the supplied contact details.
+    // Signing in only links the booking to an account so it appears in My Stays.
     if (!available) {
       toast.error(
         locale === 'ar'

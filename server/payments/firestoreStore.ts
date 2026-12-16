@@ -13,14 +13,14 @@ import type { PaymentEventType } from './provider.ts';
 function toIsoString(value: unknown): string | undefined {
   if (!value) return undefined;
   if (typeof value === 'string') return value;
-  const asTimestamp = value as { toDate?: () => Date };
-  if (typeof asTimestamp.toDate === 'function') return asTimestamp.toDate().toISOString();
-  return undefined;
+  const timestamp = value as { toDate?: () => Date };
+  return typeof timestamp.toDate === 'function' ? timestamp.toDate().toISOString() : undefined;
 }
 
 export class FirestorePaymentStore implements PaymentStore {
   private readonly bookings = adminDb.collection('bookings');
   private readonly events = adminDb.collection('paymentEvents');
+  private readonly bookingNightSlots = adminDb.collection('bookingNightSlots');
 
   private toRecord(id: string, data: FirebaseFirestore.DocumentData): BookingRecord {
     return {
@@ -75,87 +75,105 @@ export class FirestorePaymentStore implements PaymentStore {
   }
 
   async markPaid(input: {
-    bookingId: string;
-    provider: string;
-    sessionId: string;
-    eventId: string;
-    amountMinorUnits: number;
-    currency: string;
+    bookingId: string; provider: string; sessionId: string; eventId: string;
+    amountMinorUnits: number; currency: string;
   }): Promise<void> {
-    await this.bookings.doc(input.bookingId).update({
-      paymentStatus: 'paid',
-      status: 'confirmed',
-      paymentProvider: input.provider,
-      paymentSessionId: input.sessionId,
-      paidAt: FieldValue.serverTimestamp(),
-      paidAmountMinorUnits: input.amountMinorUnits,
-      paidCurrency: input.currency,
-      lastPaymentEventId: input.eventId,
-      updatedAt: FieldValue.serverTimestamp(),
+    const bookingRef = this.bookings.doc(input.bookingId);
+    const eventRef = this.events.doc(input.eventId);
+    await adminDb.runTransaction(async (tx) => {
+      const [booking, event] = await tx.getAll(bookingRef, eventRef);
+      if (event.exists) throw new Error('duplicate_event');
+      if (!booking.exists) throw new Error('unknown_booking');
+      const data = booking.data() ?? {};
+      if (data.status === 'cancelled' || data.status === 'refunded' || data.paymentStatus === 'refunded' || data.paymentStatus === 'cancelled' || data.paymentStatus === 'paid') throw new Error('terminal_booking');
+      if (!data.paymentSessionId || data.paymentSessionId !== input.sessionId) throw new Error('session_mismatch');
+      tx.create(eventRef, {
+        eventId: input.eventId, type: 'payment.succeeded', bookingId: input.bookingId,
+        sessionId: input.sessionId, processedAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(bookingRef, {
+        paymentStatus: 'paid', status: 'confirmed', paymentProvider: input.provider,
+        paymentSessionId: input.sessionId, paidAt: FieldValue.serverTimestamp(),
+        paidAmountMinorUnits: input.amountMinorUnits, paidCurrency: input.currency,
+        lastPaymentEventId: input.eventId, updatedAt: FieldValue.serverTimestamp(),
+      });
     });
   }
 
-  async markFailed(input: { bookingId: string; eventId: string; reason: string }): Promise<void> {
-    await this.bookings.doc(input.bookingId).update({
-      paymentStatus: 'failed',
-      lastPaymentEventId: input.eventId,
-      lastPaymentFailure: input.reason,
-      updatedAt: FieldValue.serverTimestamp(),
+  async markFailed(input: { bookingId: string; eventId: string; sessionId: string; reason: string }): Promise<number> {
+    const bookingRef = this.bookings.doc(input.bookingId);
+    const eventRef = this.events.doc(input.eventId);
+    const released = await adminDb.runTransaction(async (tx) => {
+      const [booking, event] = await tx.getAll(bookingRef, eventRef);
+      if (event.exists) throw new Error('duplicate_event');
+      if (!booking.exists) throw new Error('unknown_booking');
+      const data = booking.data() ?? {};
+      if (data.status === 'cancelled' || data.status === 'refunded' || data.paymentStatus === 'paid') throw new Error('terminal_booking');
+      if (!data.paymentSessionId || data.paymentSessionId !== input.sessionId) throw new Error('session_mismatch');
+      const slotIds: string[] = Array.isArray(data.nightSlotIds) ? data.nightSlotIds : [];
+      const privateRefs = slotIds.map((id) => this.bookingNightSlots.doc(id));
+      const publicRefs = slotIds.map((id) => adminDb.collection('availability').doc(id));
+      const snapshots = privateRefs.length ? await tx.getAll(...privateRefs, ...publicRefs) : [];
+      const privateSnapshots = snapshots.slice(0, privateRefs.length);
+      const publicSnapshots = snapshots.slice(privateRefs.length);
+      tx.create(eventRef, {
+        eventId: input.eventId, type: 'payment.failed', bookingId: input.bookingId,
+        processedAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(bookingRef, {
+        paymentStatus: 'failed', status: 'cancelled', cancelledAt: FieldValue.serverTimestamp(), lastPaymentEventId: input.eventId,
+        lastPaymentFailure: input.reason, updatedAt: FieldValue.serverTimestamp(),
+      });
+      let releasedCount = 0;
+      privateSnapshots.forEach((privateSnap, index) => {
+        if (privateSnap.exists && privateSnap.get('bookingId') === input.bookingId) {
+          if (publicSnapshots[index]?.exists && publicSnapshots[index].get('status') !== 'blocked') {
+            tx.delete(publicRefs[index]);
+            releasedCount += 1;
+          }
+          tx.delete(privateRefs[index]);
+        }
+      });
+      return releasedCount;
     });
-    // A failed payment must put the nights back on sale without anyone editing Firestore
-    // by hand. The booking stays as a record of the attempt; only its holds are released.
-    const booking = await this.bookings.doc(input.bookingId).get();
-    const slotIds: string[] = Array.isArray(booking.get('nightSlotIds'))
-      ? booking.get('nightSlotIds')
-      : [];
-    if (slotIds.length === 0) return;
-    const batch = adminDb.batch();
-    for (const id of slotIds) {
-      const slot = adminDb.collection('availability').doc(id);
-      const snap = await slot.get();
-      if (snap.exists && snap.get('bookingId') === input.bookingId) batch.delete(slot);
-    }
-    await batch.commit();
+    return released;
   }
 
   async markAmountMismatch(input: {
-    bookingId: string;
-    eventId: string;
-    expectedMinorUnits: number;
-    actualMinorUnits: number | null;
+    bookingId: string; eventId: string; sessionId: string; expectedMinorUnits: number; actualMinorUnits: number | null;
   }): Promise<void> {
-    await this.bookings.doc(input.bookingId).update({
-      paymentStatus: 'amount_mismatch',
-      lastPaymentEventId: input.eventId,
-      lastPaymentMismatch: {
-        expectedMinorUnits: input.expectedMinorUnits,
-        actualMinorUnits: input.actualMinorUnits,
-      },
-      updatedAt: FieldValue.serverTimestamp(),
+    const bookingRef = this.bookings.doc(input.bookingId);
+    const eventRef = this.events.doc(input.eventId);
+    await adminDb.runTransaction(async (tx) => {
+      const [booking, event] = await tx.getAll(bookingRef, eventRef);
+      if (event.exists) throw new Error('duplicate_event');
+      if (!booking.exists) throw new Error('unknown_booking');
+      const data = booking.data() ?? {};
+      if (data.status === 'cancelled' || data.status === 'refunded' || data.paymentStatus === 'paid') throw new Error('terminal_booking');
+      if (!data.paymentSessionId || data.paymentSessionId !== input.sessionId) throw new Error('session_mismatch');
+      tx.create(eventRef, {
+        eventId: input.eventId, type: 'payment.amount_mismatch', bookingId: input.bookingId,
+        processedAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(bookingRef, {
+        paymentStatus: 'amount_mismatch', lastPaymentEventId: input.eventId,
+        lastPaymentMismatch: { expectedMinorUnits: input.expectedMinorUnits, actualMinorUnits: input.actualMinorUnits },
+        updatedAt: FieldValue.serverTimestamp(),
+      });
     });
   }
 
-  /**
-   * One equality filter only, so this needs no composite index: the sweep filters by age
-   * in memory. A hostel has a handful of open checkouts at a time, not thousands.
-   */
   async listAwaitingPayment(limit: number): Promise<BookingRecord[]> {
-    const snap = await this.bookings.where('paymentStatus', '==', 'awaiting_payment').limit(limit).get();
-    return snap.docs
-      .map((doc) => this.toRecord(doc.id, doc.data()))
+    const snapshot = await this.bookings.where('paymentStatus', '==', 'awaiting_payment').limit(limit).get();
+    return snapshot.docs
+      .map((document) => this.toRecord(document.id, document.data()))
       .sort((a, b) => String(a.updatedAtIso ?? '').localeCompare(String(b.updatedAtIso ?? '')));
   }
 
-  async claimEvent(input: {
-    eventId: string;
-    type: PaymentEventType;
-    bookingId: string;
-  }): Promise<boolean> {
-    const ref = this.events.doc(input.eventId);
+  async claimEvent(input: { eventId: string; type: PaymentEventType; bookingId: string }): Promise<boolean> {
+    const eventRef = this.events.doc(input.eventId);
     try {
-      // create() fails when the document already exists, which is exactly the replay
-      // guard: the second delivery of the same event id loses the race and is a no-op.
-      await ref.create({
+      await eventRef.create({
         eventId: input.eventId,
         type: input.type,
         bookingId: input.bookingId,
@@ -168,4 +186,5 @@ export class FirestorePaymentStore implements PaymentStore {
       throw error;
     }
   }
+
 }

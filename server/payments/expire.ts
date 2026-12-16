@@ -1,4 +1,3 @@
-import type { BookingStore } from '../bookings/store.ts';
 import type { PaymentStore } from './store.ts';
 
 /**
@@ -19,7 +18,6 @@ export const DEFAULT_LIMIT = 50;
 
 export interface ExpireDeps {
   store: PaymentStore;
-  bookings: BookingStore;
   /** Milliseconds since the epoch. Defaults to now, pinned in tests. */
   now?: number;
   maxAgeHours?: number;
@@ -54,13 +52,13 @@ export async function expireAbandonedCheckouts(deps: ExpireDeps): Promise<Expire
     const ageMs = now - startedAt;
     if (ageMs < maxAgeMs) continue;
 
-    await deps.store.markFailed({
+    const releasedForBooking = await deps.store.markFailed({
       bookingId: booking.id,
       eventId: `sweep_abandoned_${booking.id}`,
+      sessionId: booking.paymentSessionId ?? '',
       reason: 'checkout_abandoned',
     });
-    const release = await deps.bookings.releaseNights(booking.id);
-    released += release?.released ?? 0;
+    released += releasedForBooking;
     expired.push({
       bookingId: booking.id,
       ageHours: Math.round((ageMs / 3_600_000) * 10) / 10,

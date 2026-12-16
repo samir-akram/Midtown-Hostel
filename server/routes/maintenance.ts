@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { getPaymentStore } from '../payments/index.ts';
-import { firestoreBookingStore } from '../bookings/firestoreStore.ts';
 import { cronAuthState, expireAbandonedCheckouts } from '../payments/expire.ts';
 
 /**
@@ -29,7 +28,6 @@ async function runExpire(
   try {
     const result = await expireAbandonedCheckouts({
       store: getPaymentStore(),
-      bookings: firestoreBookingStore,
     });
     res.json(result);
   } catch (error) {

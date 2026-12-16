@@ -12,6 +12,8 @@ export interface RoomRate {
   slug: string;
   nameEn: string;
   basePriceUsd: number;
+  maxGuests: number;
+  status: string;
 }
 
 export interface ChargeSettings {

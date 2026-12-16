@@ -36,10 +36,16 @@ export interface BookingResult {
 
 const DAY_MS = 86_400_000;
 
+export function isValidCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 export function nightsBetween(checkIn: string, checkOut: string): number {
+  if (!isValidCalendarDate(checkIn) || !isValidCalendarDate(checkOut)) return 0;
   const start = Date.parse(`${checkIn}T00:00:00Z`);
   const end = Date.parse(`${checkOut}T00:00:00Z`);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
   return Math.round((end - start) / DAY_MS);
 }
 
@@ -100,8 +106,29 @@ export async function createGuestBooking(
     return { status: 404, body: { error: 'unknown_room' } };
   }
 
+  if (!['available', 'occupied'].includes(room.status) || room.maxGuests < 1) {
+    return { status: 409, body: { error: 'room_unavailable' } };
+  }
+
+  const guestsCount = input.guestsCount ?? 1;
+  if (!Number.isInteger(guestsCount) || guestsCount < 1 || guestsCount > room.maxGuests) {
+    return {
+      status: 400,
+      body: { error: 'invalid_guest_count', maxGuests: room.maxGuests },
+    };
+  }
+
+  const requestedExtras = input.extras ?? [];
+  if (
+    requestedExtras.length > 10 ||
+    new Set(requestedExtras).size !== requestedExtras.length ||
+    requestedExtras.some((key) => !Object.prototype.hasOwnProperty.call(EXTRAS_USD, key))
+  ) {
+    return { status: 400, body: { error: 'invalid_extras' } };
+  }
+
   const settings = await store.getChargeSettings();
-  const extras = (input.extras ?? []).filter((key) => key in EXTRAS_USD).slice(0, 10);
+  const extras = requestedExtras;
   const price = priceStay({
     basePriceUsd: room.basePriceUsd,
     seasonalMultiplier: settings.seasonalMultiplier,
@@ -127,7 +154,7 @@ export async function createGuestBooking(
     checkIn: input.checkIn,
     checkOut: input.checkOut,
     nights,
-    guestsCount: Math.min(Math.max(input.guestsCount ?? 1, 1), 8),
+    guestsCount,
     extras,
     totalUsd: price.totalUsd,
     nightSlotIds: slots,
@@ -219,5 +246,6 @@ export async function cancelBooking(
 ): Promise<BookingResult> {
   const result = await store.releaseNights(bookingId);
   if (!result) return { status: 404, body: { error: 'unknown_booking' } };
+  if (result.status === 'paid_requires_refund') return { status: 409, body: { error: 'refund_required_before_cancellation' } };
   return { status: 200, body: { bookingId, status: result.status, nightsReleased: result.released } };
 }
