@@ -72,7 +72,7 @@ export class FirestorePaymentStore implements PaymentStore {
       if (!booking.exists) throw new Error('unknown_booking');
       const data = booking.data() ?? {};
       if (
-        data.status !== 'pending' ||
+        !['pending', 'confirmed'].includes(String(data.status ?? '')) ||
         data.paymentStatus === 'paid' ||
         data.paymentStatus === 'cancelled' ||
         data.status === 'cancelled' ||
