@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+
+# The operations dashboard and the guest's own bookings are behind sign-in; they have
+# nothing to index.
+Disallow: /#admin
+Disallow: /#my-stays
+
+Sitemap: https://midtown-hostel-flax.vercel.app/sitemap.xml

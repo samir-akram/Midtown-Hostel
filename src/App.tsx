@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
@@ -28,8 +28,70 @@ import {
   PoliciesPage,
 } from './features/public/GuidesAndStoryPages.tsx';
 import { RoomCompareModal } from './features/public/RoomCompareModal.tsx';
-import { AdminDashboard } from './features/admin/AdminDashboard.tsx';
 import { applyLocaleToDom, applyThemeToDom, useAppStore } from './store/useAppStore.ts';
+
+// The operations dashboard is behind the #admin route and needs a signed-in admin, so it
+// is split out of the first load instead of shipping to every guest.
+const AdminDashboard = lazy(() =>
+  import('./features/admin/AdminDashboard.tsx').then((module) => ({
+    default: module.AdminDashboard,
+  }))
+);
+
+// Per-route titles and descriptions. Hash routing means one document, so the head has to
+// be updated on navigation; search engines and shared links read whichever page is open.
+const ROUTE_META: Record<string, { title: [string, string]; description: [string, string] }> = {
+  home: {
+    title: ['New Midtown Cairo — Boutique Stay in Downtown Cairo', 'نيو ميدتاون القاهرة — إقامة بوتيك في وسط البلد'],
+    description: [
+      'Rooms with balconies, terrace breakfast and 24-hour reception at 8 Gawad Housny, Downtown Cairo, steps from Tahrir Square.',
+      'غرف بشرفات وإفطار على التراس واستقبال 24 ساعة في 8 شارع جواد حسني، وسط البلد، على بعد خطوات من ميدان التحرير.',
+    ],
+  },
+  rooms: {
+    title: ['Rooms & Rates — New Midtown Cairo', 'الغرف والأسعار — نيو ميدتاون القاهرة'],
+    description: [
+      'Seven room types from $28 a night with balcony, fireplace and city-view options, booked direct with no platform fee.',
+      'سبعة أنواع غرف تبدأ من 28 دولاراً في الليلة، بخيارات شرفة ومدفأة وإطلالة على المدينة، بالحجز المباشر بدون عمولة.',
+    ],
+  },
+  book: {
+    title: ['Book Your Stay — New Midtown Cairo', 'احجز إقامتك — نيو ميدتاون القاهرة'],
+    description: [
+      'Check live availability and reserve a room directly. Pay at the property on arrival, free cancellation up to 24 hours before check-in.',
+      'تحقق من الإتاحة واحجز غرفتك مباشرة. الدفع في الفندق عند الوصول، وإلغاء مجاني حتى 24 ساعة قبل الوصول.',
+    ],
+  },
+  location: {
+    title: ['Location & Contact — New Midtown Cairo', 'الموقع والتواصل — نيو ميدتاون القاهرة'],
+    description: [
+      '8 Gawad Housny, 4th floor, Downtown Cairo. Directions from Cairo Airport, metro and Ramses station, plus direct WhatsApp contact.',
+      '8 شارع جواد حسني، الطابق الرابع، وسط البلد، القاهرة. طرق الوصول من المطار والمترو ومحطة رمسيس، وتواصل مباشر على واتساب.',
+    ],
+  },
+  amenities: {
+    title: ['Amenities — New Midtown Cairo', 'المرافق — نيو ميدتاون القاهرة'],
+    description: [
+      'Terrace breakfast, free WiFi, air conditioning and 24-hour front desk in Downtown Cairo.',
+      'إفطار على التراس، واي فاي مجاني، تكييف واستقبال 24 ساعة في وسط البلد.',
+    ],
+  },
+  gallery: {
+    title: ['Gallery — New Midtown Cairo', 'المعرض — نيو ميدتاون القاهرة'],
+    description: ['Rooms, terrace and breakfast at New Midtown in Downtown Cairo.', 'الغرف والتراس والإفطار في نيو ميدتاون بوسط البلد.'],
+  },
+  reviews: {
+    title: ['Guest Reviews — New Midtown Cairo', 'تقييمات الضيوف — نيو ميدتاون القاهرة'],
+    description: ['What guests say about staying at New Midtown in Downtown Cairo.', 'ما يقوله الضيوف عن الإقامة في نيو ميدتاون بوسط البلد.'],
+  },
+  policies: {
+    title: ['House Rules & Policies — New Midtown Cairo', 'الشروط والسياسات — نيو ميدتاون القاهرة'],
+    description: [
+      'Check-in 15:00, check-out 11:00, free cancellation up to 24 hours before arrival, and payment at the property.',
+      'الوصول 15:00، المغادرة 11:00، إلغاء مجاني حتى 24 ساعة قبل الوصول، والدفع في الفندق.',
+    ],
+  },
+};
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,10 +113,34 @@ function AppShell() {
     applyLocaleToDom(locale);
   }, [locale]);
 
+  useEffect(() => {
+    const meta = ROUTE_META[route];
+    if (!meta) return;
+    const index = locale === 'ar' ? 1 : 0;
+    document.title = meta.title[index];
+    const setMeta = (selector: string, attr: string, value: string) => {
+      const el = document.head.querySelector(selector);
+      if (el) el.setAttribute(attr, value);
+    };
+    setMeta('meta[name="description"]', 'content', meta.description[index]);
+    setMeta('meta[property="og:title"]', 'content', meta.title[index]);
+    setMeta('meta[property="og:description"]', 'content', meta.description[index]);
+    setMeta('meta[name="twitter:title"]', 'content', meta.title[index]);
+    setMeta('meta[name="twitter:description"]', 'content', meta.description[index]);
+  }, [route, locale]);
+
   if (route === 'admin') {
     return (
       <ErrorBoundary>
-        <AdminDashboard />
+        <Suspense
+          fallback={
+            <div className="p-10 text-sm text-stone-500 dark:text-stone-400">
+              Loading operations…
+            </div>
+          }
+        >
+          <AdminDashboard />
+        </Suspense>
       </ErrorBoundary>
     );
   }

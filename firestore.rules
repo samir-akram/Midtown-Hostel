@@ -27,10 +27,21 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    // 20. Admin identity.
+    // The owner address used to be hardcoded in this file, which published it in a
+    // public repo and made any change of owner a rules deploy. Owners now live in
+    // config/admin.owners, and the admins/{uid} collection keeps working as before.
+    // Cost: one extra document read per admin check.
+    function ownerEmails() {
+      return exists(/databases/$(database)/documents/config/admin)
+        ? get(/databases/$(database)/documents/config/admin).data.get('owners', [])
+        : [];
+    }
+
     function isAdmin() {
       return isVerifiedUser() && (
-        request.auth.token.email == 'samirmustafa704@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email in ownerEmails()
       );
     }
 
@@ -44,6 +55,40 @@ service cloud.firestore {
         'room-triple-balcony',
         'room-luxury-quadruple'
       ];
+    }
+
+    // 19. Price integrity.
+    // A booking's total is written by the browser. These helpers let the create rule
+    // refuse a total below the room's own nightly rate times the nights booked, which is
+    // what closes the "book any room for $1" hole. Extras and rounding only add to the
+    // floor, so a correct client total always clears it.
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function roomBasePriceUsd(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)).data.basePriceUsd;
+    }
+
+    function seasonalMultiplier() {
+      return exists(/databases/$(database)/documents/siteContent/main)
+        ? get(/databases/$(database)/documents/siteContent/main).data.get('seasonalMultiplier', 1.0)
+        : 1.0;
+    }
+
+    function minimumTotalUsd(roomId, nights) {
+      // One dollar of slack absorbs the client's rounding of the nightly subtotal.
+      return roomBasePriceUsd(roomId) * seasonalMultiplier() * nights - 1;
+    }
+
+    // Nights actually covered by the two dates, so "nights: 1" cannot be claimed for a
+    // five-night stay. Compared with a half-day tolerance so that an int/float comparison
+    // can never reject a correct booking.
+    function stayNights(checkIn, checkOut) {
+      return (
+        timestamp.date(int(checkOut[0:4]), int(checkOut[5:7]), int(checkOut[8:10])).toMillis() -
+        timestamp.date(int(checkIn[0:4]), int(checkIn[5:7]), int(checkIn[8:10])).toMillis()
+      ) / 86400000;
     }
 
     function isValidRoom(data) {
@@ -240,6 +285,16 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (isCanonicalRoom(incoming().roomId) || exists(/databases/$(database)/documents/rooms/$(incoming().roomId)))
+        // 19. The stay length must match the dates, and the total must cover at least the
+        // room's own rate for those nights. Admins keep the right to override (comps,
+        // negotiated rates); guests do not.
+        && stayNights(incoming().checkIn, incoming().checkOut) >= incoming().nights - 0.5
+        && stayNights(incoming().checkIn, incoming().checkOut) <= incoming().nights + 0.5
+        && (
+          isAdmin()
+          || !roomExists(incoming().roomId)
+          || incoming().totalUsd >= minimumTotalUsd(incoming().roomId, incoming().nights)
+        )
         && (
           isAdmin() || (
             incoming().userId == request.auth.uid
@@ -343,6 +398,21 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'managerReply']);
       allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // 21. Payment events. Written only by the server with the Admin SDK, which bypasses
+    // these rules. A client may not read or write here at all: the paid state of a booking
+    // must never be reachable from the browser.
+    match /paymentEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // 20. Owner list read by isAdmin(). Only an existing admin may write it, so the very
+    // first entry has to be created in the Firebase console, which bypasses rules.
+    match /config/{docId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(docId);
+      allow delete: if false;
     }
 
     match /admins/{uid} {

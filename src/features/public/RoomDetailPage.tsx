@@ -23,6 +23,7 @@ import { DatePicker } from '../../components/ui/date-picker.tsx';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog.tsx';
 import { EditorialCard, EditorialReveal } from '../../components/ui/editorial-motion.tsx';
 import { SafeImage } from '../../components/layout/SafeImage.tsx';
+import { nightlyPriceUsd } from '../../lib/pricing.ts';
 
 export function RoomDetailPage() {
   const {
@@ -45,9 +46,31 @@ export function RoomDetailPage() {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  if (!room) return null;
+  if (!room) {
+    // A stale or mistyped room link (or a room the owner just deleted) used to render a
+    // completely blank page: no message, no way back. Say what happened and offer a route.
+    return (
+      <div className="mx-auto max-w-2xl px-4 sm:px-6 py-20 text-center space-y-4">
+        <h1 className="font-display text-3xl font-semibold text-stone-900 dark:text-stone-100">
+          {isAr ? 'هذه الغرفة غير متاحة' : 'This room is no longer available'}
+        </h1>
+        <p className="text-sm text-stone-600 dark:text-stone-400">
+          {isAr
+            ? 'ربما تم حذف الغرفة أو تغيّر رابطها. يمكنك تصفح باقي الغرف من صفحة الغرف.'
+            : 'It may have been removed or the link has changed. You can browse the other rooms instead.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate('rooms')}
+          className="inline-flex items-center rounded-lg bg-[#0F3D3E] px-4 py-2 text-sm font-medium text-white hover:bg-[#0b2f30] cursor-pointer"
+        >
+          {isAr ? 'عرض كل الغرف' : 'View all rooms'}
+        </button>
+      </div>
+    );
+  }
 
-  const nightly = room.basePriceUsd * (site.seasonalMultiplier || 1);
+  const nightly = nightlyPriceUsd(room.basePriceUsd, site.seasonalMultiplier);
   const nights = Math.max(1, calculateNights(bookingDraft.checkIn, bookingDraft.checkOut));
   const stayEstimateUsd = nightly * nights;
   const roomSlots = slots.filter((s) => s.roomId === room.id);
@@ -354,7 +377,7 @@ export function RoomDetailPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {otherRooms.map((alt, index) => {
-              const altRate = alt.basePriceUsd * (site.seasonalMultiplier || 1);
+              const altRate = nightlyPriceUsd(alt.basePriceUsd, site.seasonalMultiplier);
               return (
                 <EditorialCard
                   key={alt.id}

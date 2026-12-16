@@ -13,7 +13,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase.ts';
+import { db, handleFirestoreError, OWNER_ADMIN_EMAIL, OperationType } from '../lib/firebase.ts';
 import {
   DEFAULT_SITE_CONTENT,
   SEED_REVIEWS,
@@ -31,25 +31,47 @@ import type {
   SiteContent,
   StaffAdmin,
 } from '../domain/types.ts';
+import { addDays, format, parseISO } from 'date-fns';
 import { generateBookingRef, generateSafeId, isRoomAvailableForRange } from '../lib/utils.ts';
+
+// Every night of a stay as an ISO date, so occupancy can be locked one night at a time.
+function eachNight(checkIn: string, checkOut: string): string[] {
+  const nights: string[] = [];
+  const end = parseISO(checkOut);
+  let cursor = parseISO(checkIn);
+  if (Number.isNaN(cursor.getTime()) || Number.isNaN(end.getTime())) return nights;
+  // Hard stop at the 90-night booking limit so bad input can never spin here.
+  for (let i = 0; i < 90 && cursor < end; i++) {
+    nights.push(format(cursor, 'yyyy-MM-dd'));
+    cursor = addDays(cursor, 1);
+  }
+  return nights;
+}
 
 export async function fetchRooms(): Promise<Room[]> {
   try {
     const q = query(collection(db, 'rooms'), limit(50));
     const snap = await getDocs(q);
-    if (snap.empty) {
-      return SEED_ROOMS;
-    }
+    // An empty collection is a real answer: a room the owner deleted must stop showing on
+    // the site. The bundled catalog is only a safety net for a failed read.
     const items = snap.docs.map((d) => d.data() as Room);
     return items.sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'rooms');
+    console.error('Rooms read failed, serving bundled catalog instead.', error);
+    return SEED_ROOMS;
   }
 }
 
 export async function fetchAvailability(): Promise<AvailabilitySlot[]> {
   try {
-    const q = query(collection(db, 'availability'), limit(200));
+    // Only slots that can still block a stay, with a cap high enough that the occupancy
+    // guard is not silently truncated by the query limit.
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const q = query(
+      collection(db, 'availability'),
+      where('checkOut', '>=', today),
+      limit(1000)
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as AvailabilitySlot);
   } catch (error) {
@@ -78,9 +100,8 @@ export async function fetchApprovedReviews(): Promise<Review[]> {
       limit(50)
     );
     const snap = await getDocs(q);
-    if (snap.empty) {
-      return SEED_REVIEWS;
-    }
+    // Never substitute the bundled sample reviews here: they are not real guest
+    // testimonials and must not be shown as if they were.
     return snap.docs.map((d) => d.data() as Review);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'reviews');
@@ -136,7 +157,6 @@ export async function createBookingAtomic(payload: CreateBookingPayload): Promis
   }
 
   const bookingId = generateSafeId('bkg');
-  const slotId = generateSafeId('slot');
   const bookingRef = generateBookingRef();
   const now = serverTimestamp();
 
@@ -169,22 +189,32 @@ export async function createBookingAtomic(payload: CreateBookingPayload): Promis
     bookingDoc.notes = payload.notes.trim().slice(0, 1000);
   }
 
-  const slotDoc = {
-    id: slotId,
-    bookingId,
-    roomId: payload.room.id,
-    roomSlug: payload.room.slug,
-    checkIn: payload.checkIn,
-    checkOut: payload.checkOut,
-    status: 'pending',
-    userId: payload.userId,
-    createdAt: now,
-  };
+  // One availability document per night, keyed by room + date. Firestore rules treat a
+  // write to an existing document as an update, which only admins may perform, so a
+  // second booking for the same room-night fails the whole batch instead of silently
+  // double booking. The previous single random-id slot could not do this.
+  const nights = eachNight(payload.checkIn, payload.checkOut);
+  if (nights.length === 0) {
+    throw new Error('Please choose a check-out date after your check-in date.');
+  }
 
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, 'bookings', bookingId), bookingDoc);
-    batch.set(doc(db, 'availability', slotId), slotDoc);
+    for (const night of nights) {
+      const nightId = `avail_${payload.room.id}_${night}`.slice(0, 128);
+      batch.set(doc(db, 'availability', nightId), {
+        id: nightId,
+        bookingId,
+        roomId: payload.room.id,
+        roomSlug: payload.room.slug,
+        checkIn: night,
+        checkOut: format(addDays(parseISO(night), 1), 'yyyy-MM-dd'),
+        status: 'pending',
+        userId: payload.userId,
+        createdAt: now,
+      });
+    }
 
     // Ensure guest profile exists or updates phone/name safely
     const guestRef = doc(db, 'guests', payload.userId);
@@ -224,7 +254,14 @@ export async function createBookingAtomic(payload: CreateBookingPayload): Promis
       updatedAt: new Date().toISOString(),
     };
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'bookings');
+    const message = error instanceof Error ? error.message : String(error);
+    if (/insufficient permissions|already exists/i.test(message)) {
+      throw new Error(
+        'Those nights were just taken for this room. Please choose different dates or another room.'
+      );
+    }
+    console.error('Booking write failed.', error);
+    throw new Error('We could not save your reservation. Please try again or contact reception.');
   }
 }
 
@@ -285,7 +322,9 @@ export async function submitGuestReview(input: {
 // ==========================================
 
 export async function checkIsUserAdmin(uid: string, email?: string | null): Promise<boolean> {
-  if (email && email === 'samirmustafa704@gmail.com') return true;
+  if (email && OWNER_ADMIN_EMAIL && email.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase()) {
+    return true;
+  }
   try {
     const snap = await getDoc(doc(db, 'admins', uid));
     return snap.exists() && snap.data()?.active === true;
@@ -365,7 +404,6 @@ export async function fetchAllReviewsAdmin(): Promise<Review[]> {
   try {
     const q = query(collection(db, 'reviews'), limit(100));
     const snap = await getDocs(q);
-    if (snap.empty) return SEED_REVIEWS;
     return snap.docs.map((d) => d.data() as Review);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'reviews');

@@ -1,31 +1,17 @@
 import express from 'express';
-import helmet from 'helmet';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { apiRateLimiter } from './server/middleware/security.ts';
-import { apiRouter } from './server/routes/api.ts';
+import { createApiApp } from './server/app.ts';
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function startServer() {
-  const app = express();
-  const PORT = 3000;
-
-  app.set('trust proxy', 1);
-  app.use(
-    helmet({
-      contentSecurityPolicy: false,
-      crossOriginResourcePolicy: false,
-      frameguard: false,
-    })
-  );
-  app.use(express.json({ limit: '256kb' }));
-
-  app.use('/api', apiRateLimiter, apiRouter);
+  const app = createApiApp();
+  // Honour the port the host assigns (Render, Cloud Run and similar set PORT); 3000 local.
+  const PORT = Number(process.env.PORT) || 3000;
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

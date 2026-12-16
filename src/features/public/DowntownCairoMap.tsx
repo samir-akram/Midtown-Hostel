@@ -832,8 +832,8 @@ export function DowntownCairoMap() {
         </p>
         <p className="text-sm text-stone-500 dark:text-stone-400">
           {locale === 'ar'
-            ? 'أضف مفتاح Google Maps API لعرض الخريطة التفاعلية الحية.'
-            : 'Configure VITE_GOOGLE_MAPS_API_KEY to enable the interactive Downtown Cairo map.'}
+            ? 'وسط البلد، على بعد دقائق من ميدان التحرير والمتحف المصري. اتصل بالاستقبال لأي مساعدة في الوصول.'
+            : 'Downtown Cairo, minutes from Tahrir Square and the Egyptian Museum. Call reception for arrival help.'}
         </p>
         <a
           href="https://www.google.com/maps/search/?api=1&query=8+Gawad+Housny+Downtown+Cairo+Egypt"
@@ -844,6 +844,11 @@ export function DowntownCairoMap() {
           <span>{locale === 'ar' ? 'افتح في خرائط جوجل' : 'Open in Google Maps'}</span>
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
+        {import.meta.env.DEV && (
+          <p className="text-[11px] text-stone-400">
+            Dev: set VITE_GOOGLE_MAPS_API_KEY to render the interactive map here.
+          </p>
+        )}
       </div>
     );
   }

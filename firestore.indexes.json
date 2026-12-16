@@ -1,0 +1,14 @@
+{
+  "indexes": [
+    {
+      "//": "Guest My Stays: fetchMyBookings queries bookings where userId == uid orderBy createdAt desc. Without this index Firestore rejects the ordered query and the app silently falls back to an unordered read.",
+      "collectionGroup": "bookings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

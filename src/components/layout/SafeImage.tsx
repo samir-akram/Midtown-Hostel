@@ -7,9 +7,11 @@ interface SafeImageProps {
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  /** Set on the first image above the fold so it is not deferred behind lazy loading. */
+  priority?: boolean;
 }
 
-export function SafeImage({ src, alt, className, fallbackTitle }: SafeImageProps) {
+export function SafeImage({ src, alt, className, fallbackTitle, priority = false }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
 
   if (failed || !src) {
@@ -35,6 +37,9 @@ export function SafeImage({ src, alt, className, fallbackTitle }: SafeImageProps
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchPriority={priority ? 'high' : 'auto'}
       onError={() => setFailed(true)}
       className={cn('object-cover', className)}
     />

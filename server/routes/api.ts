@@ -81,7 +81,9 @@ apiRouter.post('/bookings/quote', (req, res) => {
   const roomSubtotalUsd = room.basePriceUsd * nights;
   const extrasTotalUsd = extras.reduce((sum, key) => sum + (EXTRAS_USD[key] ?? 0), 0);
   const totalUsd = roomSubtotalUsd + extrasTotalUsd;
-  const egpPerUsd = 50;
+  // A rate belongs in configuration, not in code: a hardcoded rate is wrong the moment
+  // the market moves. Set EGP_PER_USD in the environment.
+  const egpPerUsd = Number(process.env.EGP_PER_USD) || 50;
 
   res.json({
     roomId,
@@ -103,10 +105,15 @@ apiRouter.post('/contact', (req, res) => {
   }
 
   const referenceId = `INQ-${Date.now().toString(36).toUpperCase()}`;
+  // There is no inquiry store behind this endpoint, so it must not claim the message was
+  // logged. It goes to the server log with its reference id and nothing else.
+  console.log(
+    `[inquiry ${referenceId}] ${parsed.data.name} <${parsed.data.email}> ${parsed.data.subject}`
+  );
   res.status(201).json({
     accepted: true,
     referenceId,
-    message: 'Your inquiry has been logged for New Midtown reception.',
+    message: `Inquiry ${referenceId} received. New Midtown reception will reply by email.`,
   });
 });
 

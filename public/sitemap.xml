@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  This app uses hash routing (#rooms, #book, ...), so the whole site is one document at
+  one URL. Listing the hash routes here would be ignored by search engines, and hreflang
+  cannot separate the English and Arabic versions because the language is a client-side
+  toggle rather than a URL. Both need a move to history routing, which is a bigger change
+  than a sitemap. Until then this file states the canonical URL and nothing false.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://midtown-hostel-flax.vercel.app/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

@@ -9,7 +9,11 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 
-export const OWNER_ADMIN_EMAIL = 'samirmustafa704@gmail.com';
+// Bootstrap owner email. Prefer VITE_OWNER_ADMIN_EMAIL in the environment over editing
+// this file; firestore.rules keeps its own copy of the same value.
+export const OWNER_ADMIN_EMAIL =
+  (import.meta.env.VITE_OWNER_ADMIN_EMAIL as string | undefined)?.trim() ||
+  'samirmustafa704@gmail.com';
 
 export enum OperationType {
   CREATE = 'create',
@@ -59,8 +63,12 @@ export function handleFirestoreError(
     operationType,
     path,
   };
+  // The structured detail stays in the console for debugging. A guest must never see
+  // raw Firestore paths or auth internals in a toast.
   console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  throw new Error(
+    `We could not complete that request (${operationType}). Please try again.`
+  );
 }
 
 export async function testConnection(): Promise<boolean> {

@@ -4,6 +4,7 @@ import { useSiteContent } from '../../hooks/useHotelData.ts';
 import { DEFAULT_SITE_CONTENT } from '../../data/seedCatalog.ts';
 import { getTranslations } from '../../i18n/translations.ts';
 import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
+import { buildWhatsAppUrl } from '../../lib/contact.ts';
 
 export function Footer() {
   const {
@@ -19,9 +20,7 @@ export function Footer() {
   const { data: site = DEFAULT_SITE_CONTENT } = useSiteContent();
   const t = getTranslations(locale);
 
-  const whatsappUrl = `https://wa.me/${site.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-    'Hello New Midtown Cairo! I would like to inquire about a room stay.'
-  )}`;
+  const whatsappUrl = buildWhatsAppUrl(site.whatsappNumber, 'Hello New Midtown Cairo! I would like to inquire about a room stay.');
 
   return (
     <footer className="border-t border-stone-200 dark:border-[#223238] bg-stone-100/80 dark:bg-[#0B1215] text-stone-700 dark:text-stone-300 mt-20">
@@ -174,9 +173,11 @@ export function Footer() {
 
         <div className="mt-12 pt-6 border-t border-stone-200 dark:border-[#223238] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-stone-500 dark:text-stone-400">
           <p>{t.footer.copyright}</p>
-          <a href="/api/docs" target="_blank" rel="noopener noreferrer" className="hover:underline">
-            API Reference
-          </a>
+          {import.meta.env.DEV && (
+            <a href="/api/docs" target="_blank" rel="noopener noreferrer" className="hover:underline">
+              API Reference (dev)
+            </a>
+          )}
         </div>
       </div>
     </footer>

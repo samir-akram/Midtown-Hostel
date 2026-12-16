@@ -16,6 +16,7 @@ import { AnimatedRoomCard } from '../../components/ui/room-card-motion.tsx';
 import { EditorialReveal } from '../../components/ui/editorial-motion.tsx';
 import { Skeleton } from '../../components/ui/primitives.tsx';
 import type { RoomCategory } from '../../domain/types.ts';
+import { nightlyPriceUsd } from '../../lib/pricing.ts';
 
 type SortOrder = 'recommended' | 'price_asc' | 'price_desc';
 
@@ -45,7 +46,7 @@ export function RoomsPage() {
 
   const { catalogMinUsd, catalogMaxUsd } = useMemo(() => {
     if (rooms.length === 0) return { catalogMinUsd: 20, catalogMaxUsd: 120 };
-    const rates = rooms.map((r) => Math.round(r.basePriceUsd * multiplier));
+    const rates = rooms.map((r) => Math.round(nightlyPriceUsd(r.basePriceUsd, multiplier)));
     const min = Math.min(...rates);
     const max = Math.max(...rates);
     return { catalogMinUsd: min, catalogMaxUsd: Math.max(min + 1, max) };
@@ -80,7 +81,7 @@ export function RoomsPage() {
   const filtered = useMemo(() => {
     return rooms
       .filter((room) => {
-        const nightly = Math.round(room.basePriceUsd * multiplier);
+        const nightly = Math.round(nightlyPriceUsd(room.basePriceUsd, multiplier));
         if (categoryFilter !== 'all' && room.category !== categoryFilter) return false;
         if (balconyOnly && !room.hasBalcony) return false;
         if (fireplaceOnly && !room.hasFireplace) return false;
@@ -89,8 +90,8 @@ export function RoomsPage() {
         return true;
       })
       .sort((a, b) => {
-        const rateA = a.basePriceUsd * multiplier;
-        const rateB = b.basePriceUsd * multiplier;
+        const rateA = nightlyPriceUsd(a.basePriceUsd, multiplier);
+        const rateB = nightlyPriceUsd(b.basePriceUsd, multiplier);
         if (sortBy === 'price_asc') return rateA - rateB;
         if (sortBy === 'price_desc') return rateB - rateA;
         return 0;
@@ -347,7 +348,7 @@ export function RoomsPage() {
                   bookingDraft.checkOut,
                   slots
                 );
-              const nightly = room.basePriceUsd * (site.seasonalMultiplier || 1);
+              const nightly = nightlyPriceUsd(room.basePriceUsd, site.seasonalMultiplier);
               const roomTitle = locale === 'ar' ? room.nameAr : room.nameEn;
 
               return (
