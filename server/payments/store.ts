@@ -85,8 +85,7 @@ export class MemoryPaymentStore implements PaymentStore {
   async attachSession(input: { bookingId: string; provider: string; sessionId: string }) {
     const booking = this.bookings.get(input.bookingId);
     if (!booking) throw new Error(`Unknown booking ${input.bookingId}`);
-    // Only a pending booking can open a checkout. The status check below covers
-    // cancelled and confirmed, which is why they are not listed again.
+    // Only pending or confirmed unpaid bookings may open a checkout; terminal states are rejected.
     if (
       !['pending', 'confirmed'].includes(booking.status) ||
       booking.paymentStatus === 'paid' ||
