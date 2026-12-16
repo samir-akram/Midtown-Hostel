@@ -165,7 +165,7 @@ export class FirestoreBookingStore implements BookingStore {
       const bookingSnap = await tx.get(bookingRef);
       if (!bookingSnap.exists) return null;
       const data = bookingSnap.data() ?? {};
-      if (data.paymentStatus === 'paid' || data.status === 'confirmed' || data.status === 'checked_in') {
+      if (data.paymentStatus === 'paid' || data.paymentStatus === 'authorized') {
         return { released: 0, status: 'paid_requires_refund' };
       }
       const slotIds: string[] = Array.isArray(data.nightSlotIds) ? data.nightSlotIds : [];
