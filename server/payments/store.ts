@@ -149,6 +149,10 @@ export class MemoryPaymentStore implements PaymentStore {
     if (booking.paymentSessionId !== input.sessionId) throw new Error('session_mismatch');
     this.events.set(input.eventId, { type: 'payment.amount_mismatch', bookingId: input.bookingId });
     booking.paymentStatus = 'amount_mismatch';
+    // The amount charged is not the amount owed, so the stay cannot go ahead and the
+    // nights go back on sale. Leaving it pending would hold the room forever: the
+    // abandoned-checkout sweep only ages out bookings still awaiting payment.
+    booking.status = 'cancelled';
     this.log.push(`mismatch ${input.bookingId} ${input.actualMinorUnits}/${input.expectedMinorUnits}`);
   }
 

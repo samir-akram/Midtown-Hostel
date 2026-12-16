@@ -167,14 +167,30 @@ export class FirestorePaymentStore implements PaymentStore {
       const data = booking.data() ?? {};
       if (data.status === 'cancelled' || data.status === 'refunded' || data.paymentStatus === 'paid') throw new Error('terminal_booking');
       if (!data.paymentSessionId || data.paymentSessionId !== input.sessionId) throw new Error('session_mismatch');
+      const slotIds: string[] = Array.isArray(data.nightSlotIds) ? data.nightSlotIds : [];
+      const privateRefs = slotIds.map((id) => this.bookingNightSlots.doc(id));
+      const publicRefs = slotIds.map((id) => adminDb.collection('availability').doc(id));
+      const snapshots = privateRefs.length ? await tx.getAll(...privateRefs, ...publicRefs) : [];
+      const privateSnapshots = snapshots.slice(0, privateRefs.length);
+      const publicSnapshots = snapshots.slice(privateRefs.length);
       tx.create(eventRef, {
         eventId: input.eventId, type: 'payment.amount_mismatch', bookingId: input.bookingId,
         processedAt: FieldValue.serverTimestamp(),
       });
       tx.update(bookingRef, {
-        paymentStatus: 'amount_mismatch', lastPaymentEventId: input.eventId,
+        paymentStatus: 'amount_mismatch', status: 'cancelled', cancelledAt: FieldValue.serverTimestamp(),
+        lastPaymentEventId: input.eventId,
         lastPaymentMismatch: { expectedMinorUnits: input.expectedMinorUnits, actualMinorUnits: input.actualMinorUnits },
         updatedAt: FieldValue.serverTimestamp(),
+      });
+      // Same reasoning as a failed payment: a mismatch must not keep holding the room.
+      privateSnapshots.forEach((privateSnap, index) => {
+        if (privateSnap.exists && privateSnap.get('bookingId') === input.bookingId) {
+          if (publicSnapshots[index]?.exists && publicSnapshots[index].get('status') !== 'blocked') {
+            tx.delete(publicRefs[index]);
+          }
+          tx.delete(privateRefs[index]);
+        }
       });
     });
   }
