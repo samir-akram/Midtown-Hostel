@@ -88,7 +88,7 @@ export class MemoryPaymentStore implements PaymentStore {
     // Only a pending booking can open a checkout. The status check below covers
     // cancelled and confirmed, which is why they are not listed again.
     if (
-      booking.status !== 'pending' ||
+      !['pending', 'confirmed'].includes(booking.status) ||
       booking.paymentStatus === 'paid' ||
       booking.paymentStatus === 'cancelled'
     ) throw new Error('terminal_booking');
