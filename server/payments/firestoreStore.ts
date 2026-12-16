@@ -75,8 +75,7 @@ export class FirestorePaymentStore implements PaymentStore {
         !['pending', 'confirmed'].includes(String(data.status ?? '')) ||
         data.paymentStatus === 'paid' ||
         data.paymentStatus === 'cancelled' ||
-        data.status === 'cancelled' ||
-        data.status === 'confirmed'
+        data.status === 'cancelled'
       ) throw new Error('terminal_booking');
       if (data.paymentStatus === 'awaiting_payment' && data.paymentSessionId) {
         throw new Error('checkout_already_open');
