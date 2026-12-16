@@ -10,6 +10,14 @@ import type { PaymentEventType } from './provider.ts';
  * deliberate: it is the only way a booking can become paid, and the client has no rule
  * that would let it write paymentStatus at all.
  */
+function toIsoString(value: unknown): string | undefined {
+  if (!value) return undefined;
+  if (typeof value === 'string') return value;
+  const asTimestamp = value as { toDate?: () => Date };
+  if (typeof asTimestamp.toDate === 'function') return asTimestamp.toDate().toISOString();
+  return undefined;
+}
+
 export class FirestorePaymentStore implements PaymentStore {
   private readonly bookings = adminDb.collection('bookings');
   private readonly events = adminDb.collection('paymentEvents');
@@ -24,6 +32,7 @@ export class FirestorePaymentStore implements PaymentStore {
       paymentStatus: String(data.paymentStatus ?? 'pay_at_property'),
       paymentSessionId: data.paymentSessionId ? String(data.paymentSessionId) : undefined,
       paymentProvider: data.paymentProvider ? String(data.paymentProvider) : undefined,
+      updatedAtIso: toIsoString(data.updatedAt),
     };
   }
 
@@ -124,6 +133,17 @@ export class FirestorePaymentStore implements PaymentStore {
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
+  }
+
+  /**
+   * One equality filter only, so this needs no composite index: the sweep filters by age
+   * in memory. A hostel has a handful of open checkouts at a time, not thousands.
+   */
+  async listAwaitingPayment(limit: number): Promise<BookingRecord[]> {
+    const snap = await this.bookings.where('paymentStatus', '==', 'awaiting_payment').limit(limit).get();
+    return snap.docs
+      .map((doc) => this.toRecord(doc.id, doc.data()))
+      .sort((a, b) => String(a.updatedAtIso ?? '').localeCompare(String(b.updatedAtIso ?? '')));
   }
 
   async claimEvent(input: {

@@ -14,5 +14,11 @@
       "source": "/api/(.*)",
       "destination": "/api/[...path]"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/maintenance/expire",
+      "schedule": "43 3 * * *"
+    }
   ]
 }

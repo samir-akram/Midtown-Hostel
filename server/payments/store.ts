@@ -18,6 +18,8 @@ export interface BookingRecord {
   paymentStatus: string;
   paymentSessionId?: string;
   paymentProvider?: string;
+  /** When the booking was last touched, ISO. Used to age out abandoned checkouts. */
+  updatedAtIso?: string;
 }
 
 export interface ChargeContext {
@@ -49,6 +51,11 @@ export interface PaymentStore {
     expectedMinorUnits: number;
     actualMinorUnits: number | null;
   }): Promise<void>;
+  /**
+   * Bookings still waiting for a payment, oldest first. The sweep ages them out, because
+   * XPay never tells us that a guest closed the tab on its checkout page.
+   */
+  listAwaitingPayment(limit: number): Promise<BookingRecord[]>;
   /** True when this event id was not seen before. False means a replay. */
   claimEvent(input: {
     eventId: string;
@@ -124,6 +131,13 @@ export class MemoryPaymentStore implements PaymentStore {
     if (!booking) throw new Error(`Unknown booking ${input.bookingId}`);
     booking.paymentStatus = 'amount_mismatch';
     this.log.push(`mismatch ${input.bookingId} ${input.actualMinorUnits}/${input.expectedMinorUnits}`);
+  }
+
+  async listAwaitingPayment(limit: number): Promise<BookingRecord[]> {
+    return [...this.bookings.values()]
+      .filter((booking) => booking.paymentStatus === 'awaiting_payment')
+      .sort((a, b) => String(a.updatedAtIso ?? '').localeCompare(String(b.updatedAtIso ?? '')))
+      .slice(0, limit);
   }
 
   async claimEvent(input: { eventId: string; type: string; bookingId: string }): Promise<boolean> {

@@ -4,6 +4,7 @@ import { apiRateLimiter } from './middleware/security.ts';
 import { apiRouter } from './routes/api.ts';
 import { paymentsRouter } from './routes/payments.ts';
 import { bookingsRouter } from './routes/bookings.ts';
+import { maintenanceRouter } from './routes/maintenance.ts';
 
 /**
  * The API, as a plain Express app with no server and no Vite attached.
@@ -33,6 +34,7 @@ export function createApiApp() {
 
   app.use('/api/payments', apiRateLimiter, paymentsRouter);
   app.use('/api/bookings', apiRateLimiter, bookingsRouter);
+  app.use('/api/maintenance', maintenanceRouter);
   app.use('/api', apiRateLimiter, apiRouter);
 
   // Anything under /api that no route matched must answer as an API, never as the SPA
