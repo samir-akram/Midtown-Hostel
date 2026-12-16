@@ -153,7 +153,7 @@ export async function startCheckout(input: StartCheckoutInput): Promise<StartChe
   if (booking.paymentStatus === 'paid') {
     return { status: 409, body: { error: 'already_paid' } };
   }
-  if (booking.status !== 'pending') {
+  if (!['pending', 'confirmed'].includes(booking.status)) {
     return { status: 409, body: { error: 'booking_not_payable' } };
   }
   if (booking.paymentStatus === 'awaiting_payment' && booking.paymentSessionId) {
