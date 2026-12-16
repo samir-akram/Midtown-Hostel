@@ -8,9 +8,9 @@ import type { PaymentStore } from './store.ts';
  * disappears from sale, and the only fix used to be deleting Firestore documents by hand.
  *
  * This sweep is the missing signal: any booking still waiting for payment longer than
- * `maxAgeHours` is marked failed and its nights go back on sale. A guest who is still on
- * the payment page when the sweep runs loses nothing they cannot redo, because a failed
- * booking can be paid again from My Stays by reference and email.
+ * `maxAgeHours` is marked failed, cancelled and its nights go back on sale. The cancelled
+ * booking cannot be charged later; the guest must create a new reservation if they still
+ * want the room. This avoids charging for inventory that has already been released.
  */
 
 export const DEFAULT_MAX_AGE_HOURS = 3;
