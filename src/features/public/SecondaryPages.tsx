@@ -514,6 +514,20 @@ export function ReviewsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         <div className="lg:col-span-7 space-y-5">
+          {filteredReviews.length === 0 && (
+            // The seeded sample reviews are gone from the public page on purpose, so a
+            // property with no approved reviews yet must say so instead of showing a void.
+            <div className="rounded-xl border border-stone-200 dark:border-[#223238] bg-white dark:bg-[#121C20] p-6 space-y-2">
+              <p className="font-semibold text-sm text-stone-900 dark:text-stone-100">
+                {isAr ? 'لا توجد تقييمات منشورة بعد' : 'No published reviews yet'}
+              </p>
+              <p className="text-xs text-stone-600 dark:text-stone-400">
+                {isAr
+                  ? 'بعد إقامتك يمكنك مشاركة تقييمك، وسيظهر هنا بعد مراجعته من الاستقبال.'
+                  : 'After your stay you can share a review, and it appears here once reception approves it.'}
+              </p>
+            </div>
+          )}
           {filteredReviews.map((rev, idx) => (
             <EditorialCard
               key={rev.id}
