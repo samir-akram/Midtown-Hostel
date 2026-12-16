@@ -241,7 +241,9 @@ describe('webhook flow', () => {
     expect(result.body).toMatchObject({ ok: true, paid: false });
     const booking = await store.getBooking('bkg_1');
     expect(booking?.paymentStatus).toBe('failed');
-    expect(booking?.status).toBe('pending');
+    // A failed payment now puts the nights back on sale in the same step, so the
+    // booking itself is cancelled rather than left pending with a hold on the room.
+    expect(booking?.status).toBe('cancelled');
   });
 });
 

@@ -14,7 +14,7 @@ import {
 import { useAuth } from '../../hooks/useAuth.tsx';
 import { DEFAULT_SITE_CONTENT } from '../../data/seedCatalog.ts';
 import type { ReviewStatus, StaffRole } from '../../domain/types.ts';
-import { addDays, format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { blockRoomDates, releaseRoomDates } from '../../services/hotelRepository.ts';
 import { Button } from '../../components/ui/button.tsx';
 import { Input, Textarea } from '../../components/ui/input.tsx';
@@ -253,7 +253,7 @@ export function PricingCalendarSection() {
           <TableHeader>
             <TableRow>
               <TableHead>Room</TableHead>
-              <TableHead>Night / Range</TableHead>
+              <TableHead>Range</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Action</TableHead>
             </TableRow>
@@ -261,26 +261,31 @@ export function PricingCalendarSection() {
           <TableBody>
             {slots.map((s) => (
               <TableRow key={s.id}>
-                <TableCell className="text-xs font-medium">{rooms.find((room) => room.id === s.roomId)?.slug ?? s.roomId}</TableCell>
+                <TableCell className="text-xs font-medium">
+                  {rooms.find((r) => r.id === s.roomId)?.nameEn ?? s.roomId}
+                </TableCell>
                 <TableCell className="font-mono-tabular text-xs">
-                  {s.date ?? s.checkIn ?? '—'} → {s.date ? format(addDays(parseISO(s.date), 1), 'yyyy-MM-dd') : s.checkOut ?? '—'}
+                  {/* A per-night slot carries one date, a legacy range carries both. */}
+                  {s.checkIn ?? s.date} → {s.checkOut ?? s.date}
                 </TableCell>
                 <TableCell className="capitalize text-xs">{s.status}</TableCell>
                 <TableCell className="text-right">
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={s.status !== 'blocked'}
                     size="sm"
                     onClick={async () => {
                       try {
                         // Release through the API so the same night ids the booking
                         // transaction claims are the ones that get freed.
-                        const from = s.date ?? s.checkIn;
-                        const to = s.date
-                          ? format(addDays(parseISO(s.date), 1), 'yyyy-MM-dd')
-                          : s.checkOut;
-                        if (!from || !to) throw new Error('Availability date metadata is missing.');
+                        // A per-night slot carries only its own date, so fall back to
+                        // it instead of sending an undefined end date.
+                        const from = s.checkIn ?? s.date;
+                        const to = s.checkOut ?? s.date ?? s.checkIn;
+                        if (!from || !to) {
+                          toast.error('This block has no dates to release.');
+                          return;
+                        }
                         await releaseRoomDates({ roomId: s.roomId, from, to });
                         toast.success('Availability block removed');
                       } catch (error) {
