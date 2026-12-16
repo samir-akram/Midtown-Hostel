@@ -16,10 +16,14 @@ async function main() {
     throw new Error('Set CONFIRM_AVAILABILITY_PII_MIGRATION=true after taking a Firestore backup.');
   }
 
-  const snapshot = await adminDb.collection('availability').get();
+  const [snapshot, bookings] = await Promise.all([
+    adminDb.collection('availability').get(),
+    adminDb.collection('bookings').get(),
+  ]);
   let batch = adminDb.batch();
-  let pending = 0;
+  let pendingOperations = 0;
   let migrated = 0;
+  let privateMappings = 0;
 
   for (const document of snapshot.docs) {
     const data = document.data();
@@ -34,18 +38,42 @@ async function main() {
     if (typeof data.checkOut === 'string') projection.checkOut = data.checkOut;
     if (data.createdAt) projection.createdAt = data.createdAt;
 
+    // Preserve server-side ownership before removing the legacy public bookingId.
+    const bookingId = typeof data.bookingId === 'string' ? data.bookingId : '';
+    if (bookingId && data.status !== 'blocked') {
+      const booking = bookings.docs.find((item) => item.id === bookingId);
+      const slotIds: string[] = Array.isArray(booking?.get('nightSlotIds'))
+        ? booking!.get('nightSlotIds')
+        : [];
+      if (slotIds.includes(document.id)) {
+        batch.set(adminDb.collection('bookingNightSlots').doc(document.id), {
+          bookingId,
+          roomId: String(data.roomId ?? booking?.get('roomId') ?? ''),
+          date: typeof data.date === 'string'
+            ? data.date
+            : document.id.slice(String(data.roomId ?? '').length + 1),
+          createdAt: data.createdAt ?? FieldValue.serverTimestamp(),
+        });
+        pendingOperations += 1;
+        privateMappings += 1;
+      }
+    }
+
     batch.set(document.ref, projection);
-    pending += 1;
+    pendingOperations += 1;
     migrated += 1;
-    if (pending === 400) {
+    // Firestore batches are limited to 500 writes; two writes per booking slot are common.
+    if (pendingOperations >= 400) {
       await batch.commit();
       batch = adminDb.batch();
-      pending = 0;
+      pendingOperations = 0;
     }
   }
 
-  if (pending > 0) await batch.commit();
-  process.stdout.write(`Privacy migration completed: ${migrated} availability documents rewritten.\\n`);
+  if (pendingOperations > 0) await batch.commit();
+  process.stdout.write(
+    `Privacy migration completed: ${migrated} public documents rewritten; ${privateMappings} private booking-slot mappings preserved.\\n`
+  );
 }
 
 main().catch((error) => {
