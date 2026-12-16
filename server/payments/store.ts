@@ -85,8 +85,19 @@ export class MemoryPaymentStore implements PaymentStore {
   async attachSession(input: { bookingId: string; provider: string; sessionId: string }) {
     const booking = this.bookings.get(input.bookingId);
     if (!booking) throw new Error(`Unknown booking ${input.bookingId}`);
+    if (
+      booking.status !== 'pending' ||
+      booking.paymentStatus === 'paid' ||
+      booking.paymentStatus === 'cancelled' ||
+      booking.status === 'cancelled' ||
+      booking.status === 'confirmed'
+    ) throw new Error('terminal_booking');
+    if (booking.paymentStatus === 'awaiting_payment' && booking.paymentSessionId) {
+      throw new Error('checkout_already_open');
+    }
     booking.paymentSessionId = input.sessionId;
     booking.paymentProvider = input.provider;
+    booking.paymentStatus = 'awaiting_payment';
     this.log.push(`attach ${input.bookingId} ${input.sessionId}`);
   }
 
