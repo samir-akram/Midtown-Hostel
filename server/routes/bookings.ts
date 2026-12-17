@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { adminDb, requireFirebaseAuth, type AuthRequest } from '../middleware/security.ts';
 import { firestoreBookingStore } from '../bookings/firestoreStore.ts';
-import { blockRoomNights, cancelBooking, createGuestBooking, lookupGuestBooking, releaseRoomNights } from '../bookings/service.ts';
+import { blockRoomNights, cancelBooking, createGuestBooking, isValidCalendarDate, lookupGuestBooking, releaseRoomNights } from '../bookings/service.ts';
 
 /**
  * Guest booking.
@@ -22,18 +22,34 @@ const createSchema = z.object({
   guestPhone: z.string().trim().min(6).max(40),
   nationality: z.string().trim().max(80).optional(),
   notes: z.string().trim().max(1000).optional(),
-  guestsCount: z.number().int().min(1).max(8).optional(),
+  guestsCount: z.number().int().min(1).max(10).optional(),
   extras: z.array(z.string().max(64)).max(10).optional(),
 });
 
-async function isAdminUid(uid: string, email?: string): Promise<boolean> {
+type StaffRole = 'owner' | 'manager' | 'frontdesk' | 'housekeeping';
+
+async function getStaffRole(uid: string, email?: string): Promise<StaffRole | null> {
   if (email) {
     const cfg = await adminDb.doc('config/admin').get();
     const owners: string[] = Array.isArray(cfg.get('owners')) ? cfg.get('owners') : [];
-    if (owners.some((owner) => owner.toLowerCase() === email.toLowerCase())) return true;
+    if (owners.some((owner) => owner.toLowerCase() === email.toLowerCase())) return 'owner';
   }
   const staff = await adminDb.doc(`admins/${uid}`).get();
-  return staff.exists && staff.get('active') === true;
+  if (!staff.exists || staff.get('active') !== true) return null;
+  const role = staff.get('role');
+  return role === 'owner' || role === 'manager' || role === 'frontdesk' || role === 'housekeeping'
+    ? role
+    : null;
+}
+
+async function canManageBookings(uid: string, email?: string): Promise<boolean> {
+  const role = await getStaffRole(uid, email);
+  return role === 'owner' || role === 'manager' || role === 'frontdesk';
+}
+
+async function canManageInventory(uid: string, email?: string): Promise<boolean> {
+  const role = await getStaffRole(uid, email);
+  return role === 'owner' || role === 'manager';
 }
 
 bookingsRouter.post('/', async (req, res) => {
@@ -69,7 +85,7 @@ bookingsRouter.post('/lookup', async (req, res) => {
 
 bookingsRouter.post('/:bookingId/cancel', requireFirebaseAuth, async (req: AuthRequest, res) => {
   const user = req.user;
-  if (!user || !(await isAdminUid(user.uid, user.email))) {
+  if (!user || !(await canManageBookings(user.uid, user.email))) {
     res.status(403).json({ error: 'admin_only' });
     return;
   }
@@ -79,15 +95,18 @@ bookingsRouter.post('/:bookingId/cancel', requireFirebaseAuth, async (req: AuthR
 
 const blockSchema = z.object({
   roomId: z.string().min(1).max(128),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  from: z.string().refine(isValidCalendarDate, 'Invalid calendar date'),
+  to: z.string().refine(isValidCalendarDate, 'Invalid calendar date'),
   reason: z.string().trim().max(120).optional(),
+}).refine((value) => value.from < value.to, {
+  message: 'End date must be after start date',
+  path: ['to'],
 });
 
 /** Maintenance blocks, staff only, written with the same transaction as a booking. */
 bookingsRouter.post('/admin/availability/block', requireFirebaseAuth, async (req: AuthRequest, res) => {
   const user = req.user;
-  if (!user || !(await isAdminUid(user.uid, user.email))) {
+  if (!user || !(await canManageInventory(user.uid, user.email))) {
     res.status(403).json({ error: 'admin_only' });
     return;
   }
@@ -102,7 +121,7 @@ bookingsRouter.post('/admin/availability/block', requireFirebaseAuth, async (req
 
 bookingsRouter.post('/admin/availability/release', requireFirebaseAuth, async (req: AuthRequest, res) => {
   const user = req.user;
-  if (!user || !(await isAdminUid(user.uid, user.email))) {
+  if (!user || !(await canManageInventory(user.uid, user.email))) {
     res.status(403).json({ error: 'admin_only' });
     return;
   }
@@ -114,3 +133,4 @@ bookingsRouter.post('/admin/availability/release', requireFirebaseAuth, async (r
   const result = await releaseRoomNights(firestoreBookingStore, parsed.data);
   res.status(result.status).json(result.body);
 });
+

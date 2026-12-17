@@ -18,7 +18,6 @@ export interface BookingRecord {
   paymentStatus: string;
   paymentSessionId?: string;
   paymentProvider?: string;
-  /** When the booking was last touched, ISO. Used to age out abandoned checkouts. */
   updatedAtIso?: string;
 }
 
@@ -44,24 +43,17 @@ export interface PaymentStore {
     amountMinorUnits: number;
     currency: string;
   }): Promise<void>;
-  markFailed(input: { bookingId: string; eventId: string; reason: string }): Promise<void>;
+  markFailed(input: { bookingId: string; eventId: string; sessionId: string; reason: string }): Promise<number>;
   markAmountMismatch(input: {
     bookingId: string;
     eventId: string;
+    sessionId: string;
     expectedMinorUnits: number;
     actualMinorUnits: number | null;
   }): Promise<void>;
-  /**
-   * Bookings still waiting for a payment, oldest first. The sweep ages them out, because
-   * XPay never tells us that a guest closed the tab on its checkout page.
-   */
+
   listAwaitingPayment(limit: number): Promise<BookingRecord[]>;
-  /** True when this event id was not seen before. False means a replay. */
-  claimEvent(input: {
-    eventId: string;
-    type: PaymentEventType;
-    bookingId: string;
-  }): Promise<boolean>;
+  claimEvent(input: { eventId: string; type: PaymentEventType; bookingId: string }): Promise<boolean>;
 }
 
 // ---------------------------------------------------------------------------
@@ -73,6 +65,7 @@ export class MemoryPaymentStore implements PaymentStore {
   events = new Map<string, { type: string; bookingId: string }>();
   chargeContext: ChargeContext = { chargeCurrency: 'EGP', egpPerUsd: 50 };
   log: string[] = [];
+  releasedNightsByBooking = new Map<string, number>();
 
   async getBooking(bookingId: string): Promise<BookingRecord | null> {
     return this.bookings.get(bookingId) ?? null;
@@ -92,8 +85,18 @@ export class MemoryPaymentStore implements PaymentStore {
   async attachSession(input: { bookingId: string; provider: string; sessionId: string }) {
     const booking = this.bookings.get(input.bookingId);
     if (!booking) throw new Error(`Unknown booking ${input.bookingId}`);
+    // Only pending or confirmed unpaid bookings may open a checkout; terminal states are rejected.
+    if (
+      !['pending', 'confirmed'].includes(booking.status) ||
+      booking.paymentStatus === 'paid' ||
+      booking.paymentStatus === 'cancelled'
+    ) throw new Error('terminal_booking');
+    if (booking.paymentStatus === 'awaiting_payment' && booking.paymentSessionId) {
+      throw new Error('checkout_already_open');
+    }
     booking.paymentSessionId = input.sessionId;
     booking.paymentProvider = input.provider;
+    booking.paymentStatus = 'awaiting_payment';
     this.log.push(`attach ${input.bookingId} ${input.sessionId}`);
   }
 
@@ -105,8 +108,12 @@ export class MemoryPaymentStore implements PaymentStore {
     amountMinorUnits: number;
     currency: string;
   }) {
+    if (this.events.has(input.eventId)) throw new Error('duplicate_event');
     const booking = this.bookings.get(input.bookingId);
     if (!booking) throw new Error(`Unknown booking ${input.bookingId}`);
+    if (booking.status === 'cancelled' || booking.paymentStatus === 'paid') throw new Error('terminal_booking');
+    if (booking.paymentSessionId !== input.sessionId) throw new Error('session_mismatch');
+    this.events.set(input.eventId, { type: 'payment.succeeded', bookingId: input.bookingId });
     booking.paymentStatus = 'paid';
     booking.status = 'confirmed';
     booking.paymentSessionId = input.sessionId;
@@ -114,22 +121,37 @@ export class MemoryPaymentStore implements PaymentStore {
     this.log.push(`paid ${input.bookingId} ${input.amountMinorUnits} ${input.currency}`);
   }
 
-  async markFailed(input: { bookingId: string; eventId: string; reason: string }) {
+  async markFailed(input: { bookingId: string; eventId: string; sessionId: string; reason: string }): Promise<number> {
+    if (this.events.has(input.eventId)) throw new Error('duplicate_event');
     const booking = this.bookings.get(input.bookingId);
     if (!booking) throw new Error(`Unknown booking ${input.bookingId}`);
+    if (booking.status === 'cancelled' || booking.paymentStatus === 'paid') throw new Error('terminal_booking');
+    if (booking.paymentSessionId !== input.sessionId) throw new Error('session_mismatch');
+    this.events.set(input.eventId, { type: 'payment.failed', bookingId: input.bookingId });
     booking.paymentStatus = 'failed';
+    booking.status = 'cancelled';
     this.log.push(`failed ${input.bookingId} ${input.reason}`);
+    return this.releasedNightsByBooking.get(input.bookingId) ?? 0;
   }
 
   async markAmountMismatch(input: {
     bookingId: string;
     eventId: string;
+    sessionId: string;
     expectedMinorUnits: number;
     actualMinorUnits: number | null;
   }) {
+    if (this.events.has(input.eventId)) throw new Error('duplicate_event');
     const booking = this.bookings.get(input.bookingId);
     if (!booking) throw new Error(`Unknown booking ${input.bookingId}`);
+    if (booking.status === 'cancelled' || booking.paymentStatus === 'paid') throw new Error('terminal_booking');
+    if (booking.paymentSessionId !== input.sessionId) throw new Error('session_mismatch');
+    this.events.set(input.eventId, { type: 'payment.amount_mismatch', bookingId: input.bookingId });
     booking.paymentStatus = 'amount_mismatch';
+    // The amount charged is not the amount owed, so the stay cannot go ahead and the
+    // nights go back on sale. Leaving it pending would hold the room forever: the
+    // abandoned-checkout sweep only ages out bookings still awaiting payment.
+    booking.status = 'cancelled';
     this.log.push(`mismatch ${input.bookingId} ${input.actualMinorUnits}/${input.expectedMinorUnits}`);
   }
 
@@ -140,9 +162,10 @@ export class MemoryPaymentStore implements PaymentStore {
       .slice(0, limit);
   }
 
-  async claimEvent(input: { eventId: string; type: string; bookingId: string }): Promise<boolean> {
+  async claimEvent(input: { eventId: string; type: PaymentEventType; bookingId: string }): Promise<boolean> {
     if (this.events.has(input.eventId)) return false;
     this.events.set(input.eventId, { type: input.type, bookingId: input.bookingId });
     return true;
   }
+
 }

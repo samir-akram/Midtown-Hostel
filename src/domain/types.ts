@@ -42,13 +42,13 @@ export interface Room {
 
 export interface AvailabilitySlot {
   id: string;
-  bookingId: string;
   roomId: string;
-  roomSlug: string;
-  checkIn: string;
-  checkOut: string;
-  status: 'pending' | 'confirmed' | 'checked_in' | 'blocked';
-  userId: string;
+  /** Per-night public occupancy projection. */
+  date?: string;
+  /** Legacy range fields retained during the data migration. */
+  checkIn?: string;
+  checkOut?: string;
+  status: 'held' | 'pending' | 'confirmed' | 'checked_in' | 'blocked';
   createdAt?: unknown;
 }
 

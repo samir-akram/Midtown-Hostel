@@ -31,6 +31,22 @@ function makeStore() {
   return store;
 }
 
+/**
+ * A booking with no checkout open yet. makeStore() deliberately holds an open session
+ * because the webhook tests need one, and the store now refuses to open a second
+ * checkout on the same booking, so the "start a checkout" tests need their own fixture.
+ */
+function storeReadyForCheckout() {
+  const store = makeStore();
+  const booking = store.bookings.get('bkg_1');
+  if (booking) {
+    booking.paymentStatus = 'pending';
+    booking.paymentSessionId = undefined;
+    booking.paymentProvider = undefined;
+  }
+  return store;
+}
+
 function signed(
   body: Record<string, unknown>,
   options: { secret?: string; timestamp?: number } = {}
@@ -140,7 +156,7 @@ describe('webhook flow', () => {
     expect(result.body).toMatchObject({ error: 'amount_mismatch', expectedMinorUnits: 650000 });
     const booking = await store.getBooking('bkg_1');
     expect(booking?.paymentStatus).toBe('amount_mismatch');
-    expect(booking?.status).toBe('pending');
+    expect(booking?.status).toBe('cancelled');
   });
 
   test('an unknown booking is refused', async () => {
@@ -241,13 +257,15 @@ describe('webhook flow', () => {
     expect(result.body).toMatchObject({ ok: true, paid: false });
     const booking = await store.getBooking('bkg_1');
     expect(booking?.paymentStatus).toBe('failed');
-    expect(booking?.status).toBe('pending');
+    // A failed payment now puts the nights back on sale in the same step, so the
+    // booking itself is cancelled rather than left pending with a hold on the room.
+    expect(booking?.status).toBe('cancelled');
   });
 });
 
 describe('starting a checkout', () => {
   test('amounts come from the booking, not the request', async () => {
-    const store = makeStore();
+    const store = storeReadyForCheckout();
     const result = await startCheckout({
       provider: new XPayProvider({ fetchImpl: fakeFetch }),
       store,
@@ -261,6 +279,25 @@ describe('starting a checkout', () => {
     expect(result.body.amountMinorUnits).toBe(650000);
     expect(String(result.body.sessionId)).toStartWith('cs_');
     expect((await store.getBooking('bkg_1'))?.paymentSessionId).toBe(String(result.body.sessionId));
+  });
+
+  test('does not create a second hosted checkout while one is already open', async () => {
+    // The fixture has to start with no open session, otherwise the first call below is
+    // the one that gets refused and the test proves nothing.
+    const store = storeReadyForCheckout();
+    const input = {
+      provider: new XPayProvider({ fetchImpl: fakeFetch }),
+      store,
+      bookingId: 'bkg_1',
+      userId: 'uid_guest',
+      returnUrl: 'https://example.test/?payment=return#my-stays',
+      cancelUrl: 'https://example.test/?payment=cancelled#my-stays',
+    };
+    const first = await startCheckout(input);
+    const second = await startCheckout(input);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(409);
+    expect(second.body).toMatchObject({ error: 'checkout_already_open' });
   });
 
   test('refuses another guest\'s booking', async () => {

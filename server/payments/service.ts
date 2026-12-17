@@ -32,6 +32,14 @@ export interface HandleWebhookInput {
   nowSeconds?: number;
 }
 
+function storageFailureOutcome(error: unknown, eventId: string): WebhookOutcome {
+  const code = error instanceof Error ? error.message : '';
+  if (code === 'duplicate_event') return { status: 200, body: { ok: true, duplicate: true, eventId } };
+  if (code === 'terminal_booking') return { status: 409, body: { error: 'booking_not_payable', eventId } };
+  if (code === 'session_mismatch') return { status: 409, body: { error: 'session_mismatch', eventId } };
+  throw error;
+}
+
 export async function handleWebhook(input: HandleWebhookInput): Promise<WebhookOutcome> {
   const { provider, store } = input;
 
@@ -57,16 +65,6 @@ export async function handleWebhook(input: HandleWebhookInput): Promise<WebhookO
     return { status: 400, body: { error: 'missing_booking_reference' } };
   }
 
-  // 2. Idempotency on the provider event id. A replay returns 200 and changes nothing.
-  const claimed = await store.claimEvent({
-    eventId: event.eventId,
-    type: event.type,
-    bookingId,
-  });
-  if (!claimed) {
-    return { status: 200, body: { ok: true, duplicate: true, eventId: event.eventId } };
-  }
-
   // 3. The booking must exist.
   const booking = await store.getBooking(bookingId);
   if (!booking) {
@@ -79,8 +77,10 @@ export async function handleWebhook(input: HandleWebhookInput): Promise<WebhookO
   }
 
   if (event.type === 'payment.failed') {
-    await store.markFailed({ bookingId, eventId: event.eventId, reason: 'provider_reported_failure' });
-    return { status: 200, body: { ok: true, paid: false, eventId: event.eventId } };
+    try {
+      await store.markFailed({ bookingId, eventId: event.eventId, sessionId: event.sessionId, reason: 'provider_reported_failure' });
+      return { status: 200, body: { ok: true, paid: false, eventId: event.eventId } };
+    } catch (error) { return storageFailureOutcome(error, event.eventId); }
   }
 
   // 4. Reconcile against the booking's own total, in the site's charge currency.
@@ -93,29 +93,31 @@ export async function handleWebhook(input: HandleWebhookInput): Promise<WebhookO
   });
   const actual = event.amountMinorUnits;
   if (actual === null || Math.abs(actual - expected) > AMOUNT_TOLERANCE_MINOR_UNITS) {
-    await store.markAmountMismatch({
-      bookingId,
-      eventId: event.eventId,
-      expectedMinorUnits: expected,
-      actualMinorUnits: actual,
-    });
+    try {
+      await store.markAmountMismatch({
+        bookingId, eventId: event.eventId, sessionId: event.sessionId, expectedMinorUnits: expected, actualMinorUnits: actual,
+      });
+    } catch (error) { return storageFailureOutcome(error, event.eventId); }
     return {
       status: 409,
       body: { error: 'amount_mismatch', expectedMinorUnits: expected, actualMinorUnits: actual },
     };
   }
 
-  // 5. Verified, reconciled, first time: this is the only place a booking becomes paid.
-  await store.markPaid({
-    bookingId,
-    provider: provider.name,
-    sessionId: event.sessionId,
-    eventId: event.eventId,
-    amountMinorUnits: actual,
-    currency,
-  });
-
-  return { status: 200, body: { ok: true, paid: true, eventId: event.eventId } };
+  // Settlement and event idempotency are committed together by the store.
+  try {
+    await store.markPaid({
+      bookingId: booking.id,
+      provider: provider.name,
+      sessionId: event.sessionId,
+      eventId: event.eventId,
+      amountMinorUnits: actual,
+      currency,
+    });
+    return { status: 200, body: { ok: true, paid: true, eventId: event.eventId } };
+  } catch (error) {
+    return storageFailureOutcome(error, event.eventId);
+  }
 }
 
 export interface StartCheckoutInput {
@@ -151,8 +153,11 @@ export async function startCheckout(input: StartCheckoutInput): Promise<StartChe
   if (booking.paymentStatus === 'paid') {
     return { status: 409, body: { error: 'already_paid' } };
   }
-  if (booking.status === 'cancelled') {
-    return { status: 409, body: { error: 'booking_cancelled' } };
+  if (!['pending', 'confirmed'].includes(booking.status)) {
+    return { status: 409, body: { error: 'booking_not_payable' } };
+  }
+  if (booking.paymentStatus === 'awaiting_payment' && booking.paymentSessionId) {
+    return { status: 409, body: { error: 'checkout_already_open' } };
   }
 
   const context = await store.getChargeContext();

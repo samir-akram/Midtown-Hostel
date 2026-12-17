@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { getPaymentStore } from '../payments/index.ts';
-import { firestoreBookingStore } from '../bookings/firestoreStore.ts';
 import { cronAuthState, expireAbandonedCheckouts } from '../payments/expire.ts';
 
 /**
@@ -26,10 +25,16 @@ async function runExpire(
     return;
   }
 
+  const ttlMinutes = Number(process.env.BOOKING_HOLD_TTL_MINUTES ?? 180);
+  if (!Number.isFinite(ttlMinutes) || ttlMinutes < 10 || ttlMinutes > 1440) {
+    res.status(500).json({ error: 'invalid_hold_ttl_configuration' });
+    return;
+  }
+
   try {
     const result = await expireAbandonedCheckouts({
       store: getPaymentStore(),
-      bookings: firestoreBookingStore,
+      maxAgeHours: ttlMinutes / 60,
     });
     res.json(result);
   } catch (error) {

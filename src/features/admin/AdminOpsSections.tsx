@@ -261,9 +261,12 @@ export function PricingCalendarSection() {
           <TableBody>
             {slots.map((s) => (
               <TableRow key={s.id}>
-                <TableCell className="text-xs font-medium">{s.roomSlug}</TableCell>
+                <TableCell className="text-xs font-medium">
+                  {rooms.find((r) => r.id === s.roomId)?.nameEn ?? s.roomId}
+                </TableCell>
                 <TableCell className="font-mono-tabular text-xs">
-                  {s.checkIn} → {s.checkOut}
+                  {/* A per-night slot carries one date, a legacy range carries both. */}
+                  {s.checkIn ?? s.date} → {s.checkOut ?? s.date}
                 </TableCell>
                 <TableCell className="capitalize text-xs">{s.status}</TableCell>
                 <TableCell className="text-right">
@@ -275,11 +278,15 @@ export function PricingCalendarSection() {
                       try {
                         // Release through the API so the same night ids the booking
                         // transaction claims are the ones that get freed.
-                        await releaseRoomDates({
-                          roomId: s.roomId,
-                          from: s.checkIn,
-                          to: s.checkOut,
-                        });
+                        // A per-night slot carries only its own date, so fall back to
+                        // it instead of sending an undefined end date.
+                        const from = s.checkIn ?? s.date;
+                        const to = s.checkOut ?? s.date ?? s.checkIn;
+                        if (!from || !to) {
+                          toast.error('This block has no dates to release.');
+                          return;
+                        }
+                        await releaseRoomDates({ roomId: s.roomId, from, to });
                         toast.success('Availability block removed');
                       } catch (error) {
                         toast.error(

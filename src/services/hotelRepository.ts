@@ -64,16 +64,25 @@ export async function fetchRooms(): Promise<Room[]> {
 
 export async function fetchAvailability(): Promise<AvailabilitySlot[]> {
   try {
-    // Only slots that can still block a stay, with a cap high enough that the occupancy
-    // guard is not silently truncated by the query limit.
     const today = format(new Date(), 'yyyy-MM-dd');
-    const q = query(
-      collection(db, 'availability'),
-      where('checkOut', '>=', today),
-      limit(1000)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as AvailabilitySlot);
+    const [nightSlots, legacyRanges] = await Promise.all([
+      getDocs(query(collection(db, 'availability'), where('date', '>=', today), limit(1000))),
+      getDocs(query(collection(db, 'availability'), where('checkOut', '>=', today), limit(1000))),
+    ]);
+    const byId = new Map<string, AvailabilitySlot>();
+    for (const snapshot of [...nightSlots.docs, ...legacyRanges.docs]) {
+      const data = snapshot.data();
+      byId.set(snapshot.id, {
+        id: snapshot.id,
+        roomId: String(data.roomId ?? ''),
+        ...(typeof data.date === 'string' ? { date: data.date } : {}),
+        ...(typeof data.checkIn === 'string' ? { checkIn: data.checkIn } : {}),
+        ...(typeof data.checkOut === 'string' ? { checkOut: data.checkOut } : {}),
+        status: data.status,
+        createdAt: data.createdAt,
+      } as AvailabilitySlot);
+    }
+    return [...byId.values()];
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'availability');
   }
@@ -362,7 +371,8 @@ export async function checkIsUserAdmin(uid: string, email?: string | null): Prom
   }
   try {
     const snap = await getDoc(doc(db, 'admins', uid));
-    return snap.exists() && snap.data()?.active === true;
+    const staff = snap.data();
+    return snap.exists() && staff?.active === true && (staff.role === 'owner' || staff.role === 'manager');
   } catch {
     return false;
   }
@@ -535,36 +545,49 @@ export async function updateBookingAdmin(
   }
 }
 
+async function postAdminAvailability(path: string, body: Record<string, string>): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in is required to manage room availability.');
+  const token = await user.getIdToken();
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(typeof payload.message === 'string' ? payload.message : 'Unable to update room availability.');
+  }
+}
+
 export async function createBlockedSlotAdmin(input: {
   room: Room;
   checkIn: string;
   checkOut: string;
   adminUid: string;
 }): Promise<void> {
-  const id = generateSafeId('blk');
-  try {
-    await setDoc(doc(db, 'availability', id), {
-      id,
-      bookingId: `manual_${id}`,
-      roomId: input.room.id,
-      roomSlug: input.room.slug,
-      checkIn: input.checkIn,
-      checkOut: input.checkOut,
-      status: 'blocked',
-      userId: input.adminUid,
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `availability/${id}`);
-  }
+  await postAdminAvailability('/api/bookings/admin/availability/block', {
+    roomId: input.room.id,
+    from: input.checkIn,
+    to: input.checkOut,
+    reason: 'maintenance',
+  });
 }
 
 export async function deleteAvailabilitySlotAdmin(slotId: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'availability', slotId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `availability/${slotId}`);
-  }
+  const snap = await getDoc(doc(db, 'availability', slotId));
+  if (!snap.exists()) throw new Error('Availability block was not found.');
+  const data = snap.data();
+  const from = typeof data.date === 'string' ? data.date : String(data.checkIn ?? '');
+  const to = typeof data.date === 'string'
+    ? format(addDays(parseISO(data.date), 1), 'yyyy-MM-dd')
+    : String(data.checkOut ?? '');
+  if (!data.roomId || !from || !to) throw new Error('Availability block has invalid date metadata.');
+  await postAdminAvailability('/api/bookings/admin/availability/release', {
+    roomId: String(data.roomId),
+    from,
+    to,
+  });
 }
 
 export async function updateGuestAdmin(

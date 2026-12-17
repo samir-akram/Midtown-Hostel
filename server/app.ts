@@ -19,9 +19,45 @@ export function createApiApp() {
   app.set('trust proxy', 1);
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'self'"],
+          formAction: ["'self'"],
+          scriptSrc: ["'self'", 'https://apis.google.com', 'https://accounts.google.com'],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
+          imgSrc: [
+            "'self'", 'data:', 'blob:',
+            'https://images.unsplash.com',
+            'https://firebasestorage.googleapis.com',
+            'https://storage.googleapis.com',
+            'https://maps.googleapis.com',
+            'https://maps.gstatic.com',
+            'https://lh3.googleusercontent.com',
+            'https://*.googleusercontent.com',
+          ],
+          connectSrc: [
+            "'self'",
+            'https://identitytoolkit.googleapis.com',
+            'https://securetoken.googleapis.com',
+            'https://firestore.googleapis.com',
+            'https://firebase.googleapis.com',
+            'https://firebaseinstallations.googleapis.com',
+            'https://maps.googleapis.com',
+            'https://*.firebaseio.com',
+            'wss://*.firebaseio.com',
+            'https://accounts.google.com',
+          ],
+          frameSrc: ["'self'", 'https://accounts.google.com', 'https://gen-lang-client-0738358871.firebaseapp.com'],
+          ...(process.env.XPAY_CHECKOUT_ORIGIN ? { formAction: ["'self'", process.env.XPAY_CHECKOUT_ORIGIN] } : {}),
+        },
+      },
       crossOriginResourcePolicy: false,
-      frameguard: false,
+      frameguard: { action: 'sameorigin' },
     })
   );
 

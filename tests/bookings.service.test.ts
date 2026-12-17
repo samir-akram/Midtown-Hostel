@@ -10,7 +10,7 @@ import type { BookingDraft, BookingStore, ChargeSettings, RoomRate } from '../se
 
 class MemoryStore implements BookingStore {
   rooms: Record<string, RoomRate> = {
-    'room-twin-balcony': { id: 'room-twin-balcony', slug: 'twin-balcony', nameEn: 'Twin Room with Balcony', basePriceUsd: 54 },
+    'room-twin-balcony': { id: 'room-twin-balcony', slug: 'twin-balcony', nameEn: 'Twin Room with Balcony', basePriceUsd: 54, maxGuests: 2, status: 'available' },
   };
   settings: ChargeSettings = { seasonalMultiplier: 1, egpPerUsd: 50 };
   slots = new Map<string, string>();

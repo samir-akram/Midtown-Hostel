@@ -38,11 +38,40 @@ service cloud.firestore {
         : [];
     }
 
-    function isAdmin() {
+    function staffPath() {
+      return /databases/$(database)/documents/admins/$(request.auth.uid);
+    }
+
+    function activeStaff() {
+      return isVerifiedUser() && exists(staffPath()) && get(staffPath()).data.get('active', false) == true;
+    }
+
+    function staffRole() {
+      return activeStaff() ? get(staffPath()).data.get('role', '') : '';
+    }
+
+    function isOwner() {
       return isVerifiedUser() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email in ownerEmails()
+        request.auth.token.email in ownerEmails() ||
+        (activeStaff() && staffRole() == 'owner')
       );
+    }
+
+    function isManager() {
+      return isOwner() || (activeStaff() && staffRole() == 'manager');
+    }
+
+    function isFrontdesk() {
+      return isManager() || (activeStaff() && staffRole() == 'frontdesk');
+    }
+
+    function isHousekeeping() {
+      return isManager() || (activeStaff() && staffRole() == 'housekeeping');
+    }
+
+    // Backwards-compatible name: privileged management operations require owner/manager.
+    function isAdmin() {
+      return isManager();
     }
 
     function isCanonicalRoom(roomId) {
@@ -225,6 +254,13 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isValidBookingTransition() {
+      return existing().status == incoming().status
+        || (existing().status == 'pending' && incoming().status in ['confirmed', 'cancelled'])
+        || (existing().status == 'confirmed' && incoming().status in ['checked_in', 'cancelled'])
+        || (existing().status == 'checked_in' && incoming().status == 'checked_out');
+    }
+
     function isValidStaffAdmin(data) {
       return data.keys().hasAll(['uid', 'email', 'name', 'role', 'active', 'createdAt', 'updatedAt'])
       && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'active', 'createdAt', 'updatedAt'])
@@ -270,9 +306,10 @@ service cloud.firestore {
     match /rooms/{roomId} {
       allow get: if isValidId(roomId);
       allow list: if true;
-      allow create: if isAdmin() && isValidId(roomId) && isValidRoom(incoming()) && incoming().id == roomId && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(roomId) && isValidRoom(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
-      allow delete: if isAdmin() && isValidId(roomId);
+      allow create: if isManager() && isValidId(roomId) && isValidRoom(incoming()) && incoming().id == roomId && incoming().updatedAt == request.time;
+      allow update: if isManager() && isValidId(roomId) && isValidRoom(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time
+        || (isHousekeeping() && isValidId(roomId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && incoming().status in ['available', 'maintenance', 'cleaning'] && incoming().updatedAt == request.time);
+      allow delete: if isOwner() && isValidId(roomId);
     }
 
     match /bookings/{bookingId} {
@@ -280,10 +317,19 @@ service cloud.firestore {
       // these rules. A guest needs no account, and the browser cannot write a booking, a
       // price or a payment state at all.
       allow create: if false;
-      allow get: if isSignedIn() && isValidId(bookingId) && (isAdmin() || (resource != null && existing().userId == request.auth.uid));
-      allow list: if isAdmin();
-      allow update: if isAdmin() && isValidId(bookingId) && isValidBooking(incoming());
-      allow delete: if isAdmin() && isValidId(bookingId);
+      allow get: if isSignedIn() && isValidId(bookingId) && (isFrontdesk() || (resource != null && existing().userId == request.auth.uid));
+      allow list: if isFrontdesk();
+      allow update: if isManager()
+        && isValidId(bookingId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().status in ['pending', 'confirmed', 'checked_in', 'checked_out', 'cancelled']
+        && isValidBookingTransition()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedRoomNumber', 'notes', 'updatedAt'])
+        && (!('assignedRoomNumber' in incoming()) || incoming().assignedRoomNumber is string)
+        && (!('notes' in incoming()) || (incoming().notes is string && incoming().notes.size() <= 1000));
+      allow delete: if isOwner() && isValidId(bookingId);
     }
 
 
@@ -291,12 +337,13 @@ service cloud.firestore {
       // Night slots are claimed and released by the booking API inside a transaction.
       // Browsers may read them and nothing else.
       allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      // Occupancy writes are server-only. Public documents contain no guest or booking ids.
+      allow create, update, delete: if false;
     }
 
     match /guests/{guestId} {
-      allow get: if isSignedIn() && isValidId(guestId) && (guestId == request.auth.uid || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isSignedIn() && isValidId(guestId) && (guestId == request.auth.uid || isFrontdesk());
+      allow list: if isFrontdesk();
       allow create: if isVerifiedUser()
         && isValidId(guestId)
         && isValidGuest(incoming())
@@ -353,6 +400,14 @@ service cloud.firestore {
     // 21. Payment events. Written only by the server with the Admin SDK, which bypasses
     // these rules. A client may not read or write here at all: the paid state of a booking
     // must never be reachable from the browser.
+    match /bookingNightSlots/{slotId} {
+      allow read, write: if false;
+    }
+
+    match /contactInquiries/{inquiryId} {
+      allow read, write: if false;
+    }
+
     match /paymentEvents/{eventId} {
       allow read, write: if false;
     }
@@ -360,17 +415,17 @@ service cloud.firestore {
     // 20. Owner list read by isAdmin(). Only an existing admin may write it, so the very
     // first entry has to be created in the Firebase console, which bypasses rules.
     match /config/{docId} {
-      allow get, list: if isAdmin();
-      allow create, update: if isAdmin() && isValidId(docId);
+      allow get, list: if isOwner();
+      allow create, update: if isOwner() && isValidId(docId);
       allow delete: if false;
     }
 
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(uid) && isValidStaffAdmin(incoming()) && incoming().uid == uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(uid) && isValidStaffAdmin(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'active', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(uid);
+      allow create: if isOwner() && isValidId(uid) && isValidStaffAdmin(incoming()) && incoming().uid == uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isOwner() && isValidId(uid) && isValidStaffAdmin(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'active', 'updatedAt']);
+      allow delete: if isOwner() && isValidId(uid);
     }
 
     match /siteContent/{docId} {

@@ -57,11 +57,11 @@ export function isRoomAvailableForRange(
   slots: AvailabilitySlot[]
 ): boolean {
   if (!checkIn || !checkOut || checkIn >= checkOut) return false;
-  return !slots.some(
-    (slot) =>
-      slot.roomId === roomId &&
-      datesOverlap(checkIn, checkOut, slot.checkIn, slot.checkOut)
-  );
+  return !slots.some((slot) => {
+    if (slot.roomId !== roomId) return false;
+    if (slot.date) return slot.date >= checkIn && slot.date < checkOut;
+    return Boolean(slot.checkIn && slot.checkOut && datesOverlap(checkIn, checkOut, slot.checkIn, slot.checkOut));
+  });
 }
 
 export function generateSafeId(prefix: string): string {

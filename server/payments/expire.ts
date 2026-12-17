@@ -1,4 +1,3 @@
-import type { BookingStore } from '../bookings/store.ts';
 import type { PaymentStore } from './store.ts';
 
 /**
@@ -9,9 +8,9 @@ import type { PaymentStore } from './store.ts';
  * disappears from sale, and the only fix used to be deleting Firestore documents by hand.
  *
  * This sweep is the missing signal: any booking still waiting for payment longer than
- * `maxAgeHours` is marked failed and its nights go back on sale. A guest who is still on
- * the payment page when the sweep runs loses nothing they cannot redo, because a failed
- * booking can be paid again from My Stays by reference and email.
+ * `maxAgeHours` is marked failed, cancelled and its nights go back on sale. The cancelled
+ * booking cannot be charged later; the guest must create a new reservation if they still
+ * want the room. This avoids charging for inventory that has already been released.
  */
 
 export const DEFAULT_MAX_AGE_HOURS = 3;
@@ -19,7 +18,6 @@ export const DEFAULT_LIMIT = 50;
 
 export interface ExpireDeps {
   store: PaymentStore;
-  bookings: BookingStore;
   /** Milliseconds since the epoch. Defaults to now, pinned in tests. */
   now?: number;
   maxAgeHours?: number;
@@ -54,13 +52,13 @@ export async function expireAbandonedCheckouts(deps: ExpireDeps): Promise<Expire
     const ageMs = now - startedAt;
     if (ageMs < maxAgeMs) continue;
 
-    await deps.store.markFailed({
+    const releasedForBooking = await deps.store.markFailed({
       bookingId: booking.id,
       eventId: `sweep_abandoned_${booking.id}`,
+      sessionId: booking.paymentSessionId ?? '',
       reason: 'checkout_abandoned',
     });
-    const release = await deps.bookings.releaseNights(booking.id);
-    released += release?.released ?? 0;
+    released += releasedForBooking;
     expired.push({
       bookingId: booking.id,
       ageHours: Math.round((ageMs / 3_600_000) * 10) / 10,

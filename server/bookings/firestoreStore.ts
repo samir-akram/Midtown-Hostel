@@ -14,6 +14,7 @@ export class FirestoreBookingStore implements BookingStore {
   private readonly rooms = adminDb.collection('rooms');
   private readonly bookings = adminDb.collection('bookings');
   private readonly availability = adminDb.collection('availability');
+  private readonly bookingNightSlots = adminDb.collection('bookingNightSlots');
   private readonly site = adminDb.collection('siteContent');
 
   async getRoom(roomId: string): Promise<RoomRate | null> {
@@ -27,6 +28,8 @@ export class FirestoreBookingStore implements BookingStore {
       slug: String(data.slug ?? ''),
       nameEn: String(data.nameEn ?? ''),
       basePriceUsd: base,
+      maxGuests: Number(data.maxGuests ?? 0),
+      status: String(data.status ?? 'unavailable'),
     };
   }
 
@@ -54,6 +57,7 @@ export class FirestoreBookingStore implements BookingStore {
     try {
       await adminDb.runTransaction(async (tx) => {
         const slots = draft.nightSlotIds.map((id) => this.availability.doc(id));
+        const privateSlots = draft.nightSlotIds.map((id) => this.bookingNightSlots.doc(id));
         const snaps = await tx.getAll(...slots);
         if (snaps.some((snap) => snap.exists)) {
           throw new Error('SLOT_TAKEN');
@@ -64,12 +68,11 @@ export class FirestoreBookingStore implements BookingStore {
             id: slot.id,
             roomId: draft.roomId,
             date: draft.nightSlotIds[index].slice(draft.roomId.length + 1),
-            bookingId: draft.id,
-            userId: null,
             status: 'held',
             createdAt: now,
             updatedAt: now,
           });
+          tx.create(privateSlots[index], { bookingId: draft.id, roomId: draft.roomId, date: draft.nightSlotIds[index].slice(draft.roomId.length + 1), createdAt: now });
         });
         tx.set(bookingRef, {
           ...draft,
@@ -130,10 +133,7 @@ export class FirestoreBookingStore implements BookingStore {
           id: slots[index].id,
           roomId: input.roomId,
           date: input.dates[index],
-          bookingId: null,
-          userId: null,
           status: 'blocked',
-          reason: input.reason,
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         });
@@ -160,31 +160,39 @@ export class FirestoreBookingStore implements BookingStore {
   }
 
   async releaseNights(bookingId: string): Promise<{ released: number; status: string } | null> {
-    const bookingSnap = await this.bookings.doc(bookingId).get();
-    if (!bookingSnap.exists) return null;
-    const data = bookingSnap.data() ?? {};
-    const slotIds: string[] = Array.isArray(data.nightSlotIds) ? data.nightSlotIds : [];
-    const slots = slotIds.map((id) => this.availability.doc(id));
-
-    await adminDb.runTransaction(async (tx) => {
-      const snaps = slots.length ? await tx.getAll(...slots) : [];
-      snaps.forEach((snap, index) => {
-        if (snap.exists && snap.get('bookingId') === bookingId) tx.delete(slots[index]);
+    const bookingRef = this.bookings.doc(bookingId);
+    const result = await adminDb.runTransaction(async (tx) => {
+      const bookingSnap = await tx.get(bookingRef);
+      if (!bookingSnap.exists) return null;
+      const data = bookingSnap.data() ?? {};
+      if (data.paymentStatus === 'paid' || data.paymentStatus === 'authorized') {
+        return { released: 0, status: 'paid_requires_refund' };
+      }
+      const slotIds: string[] = Array.isArray(data.nightSlotIds) ? data.nightSlotIds : [];
+      const slots = slotIds.map((id) => this.availability.doc(id));
+      const privateSlots = slotIds.map((id) => this.bookingNightSlots.doc(id));
+      const refs = [...privateSlots, ...slots];
+      const snaps = refs.length ? await tx.getAll(...refs) : [];
+      const privateSnaps = snaps.slice(0, privateSlots.length);
+      const publicSnaps = snaps.slice(privateSlots.length);
+      let count = 0;
+      privateSnaps.forEach((privateSnap, index) => {
+        if (!privateSnap.exists || privateSnap.get('bookingId') !== bookingId) return;
+        if (publicSnaps[index]?.exists && publicSnaps[index].get('status') !== 'blocked') {
+          tx.delete(slots[index]);
+          count += 1;
+        }
+        tx.delete(privateSlots[index]);
       });
-      tx.set(
-        this.bookings.doc(bookingId),
-        {
-          status: 'cancelled',
-          paymentStatus: data.paymentStatus === 'paid' ? 'paid' : 'cancelled',
-          cancelledAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
+      tx.update(bookingRef, {
+        status: 'cancelled', paymentStatus: 'cancelled',
+        cancelledAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      });
+      return { released: count, status: 'cancelled' };
     });
-
-    return { released: slots.length, status: 'cancelled' };
+    return result;
   }
+
 
   async getBooking(
     bookingId: string

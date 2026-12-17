@@ -10,10 +10,10 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "bun test tests",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-midtown \"bun test tests/firestore.rules.test.ts\"",
+    "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "test:coverage": "bun test tests --coverage"
+    "test:coverage": "bun test tests --coverage",
+    "migrate:availability-privacy": "bun run scripts/migrate-availability-public-projection.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
